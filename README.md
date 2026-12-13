@@ -55,6 +55,8 @@ Start a copy with -slikenet_nolink and it refuses every SLikeNet link while stil
 
 ## Observers
 
+Observing is its own part of the game. Observers have their own controls and camera, join over the same SLikeNet link as players (to the host only), see the host's chat and ping table, and can be recorded into demos.
+
 - **Own controls.** Observers get their own custom controls.
 - **Wall-aware camera.** The free-fly camera no longer passes through walls behind the ship.
 - **Steady follow.** The camera follows the observed ship rigidly, with no ghosting or jitter.
@@ -73,6 +75,8 @@ Observers now get the host's ping table, so with F6 network stats and the kill l
 Observer chat plays the slikenetmsg.wav sound, which comes in D1-SFX.DXA as well as XTEXTURES.DXA.
 
 ## Demos
+
+Demos were reworked: they are recorded and played at your own frame rate with the exact camera, so an observer demo plays back the way the match looked live. The new demo player (Arne's dem2) adds effects and sound in playback, view switching, free flight and a chase cam.
 
 - **Recorded at your frame rate.** Demos store about one frame per rendered frame, set by your FPS cap (up to 360). They used to be fixed at 20 frames per second, which looked choppy on fast PCs. Higher rates make bigger files.
 - **Played at your frame rate.** Playback runs in real time at whatever frame rate you are running, so speed is always correct, and blends between recorded frames.
@@ -127,6 +131,11 @@ Briefings now sound like D2's: a beep while the text types, and D2's hum under t
 Explosions now throw sparks, embers and smoke, and the air above lava shimmers with heat. It is your own Graphics menu setting (Enhanced Explosions, on by default), not a host option, so each player chooses for themselves. It needs the OpenGL renderer.
 - **Vivid Laser 3**
 The stock laser 3 bolt is a pale blue that washed out to white. It is now drawn in a clear blue. This is only how the shot looks on your screen, so it is not a host option, and weapon_fx.cfg has a new optional "vivid" value if you want to tune it.
+
+## OpenGL
+
+What we did to the OpenGL renderer: the effects, shields, cockpit and light we added or reworked.
+
 - **OpenGL Effects Update**
 HDR, bloom, per-pixel dynamic light, glowing shots and explosions, and Enhanced Lighting Effects as a host option, plus a Reduced Shield Flash option. The stock weapon lights are built in, and weapon_fx.cfg tunes them.
 - **Shield Bubbles**
@@ -137,6 +146,10 @@ DMAX's 3D cockpit (F3) and VR support, with `-vrlights` and `-vrglow` for the VR
 Hit sparks and missile trails are colored. There are no muzzle sparks, no smoke blobs and no cut-out edges, and `-noblastsmoke` turns the blast smoke off. Enable Particle Effects is a netgame option.
 - **Lighting Switches**
 New command-line switches to tune the lighting: `-offlight`, `-enhlight`, `-enhshot`, `-offreach`, `-offblast`, `-shipradius`, `-shiplight` and `-softfade`.
+- **3D Cockpit Effects**
+The 3D cockpit has scene lighting, an invulnerability glow, a see-through cloak and a cloaked cockpit view.
+- **Sprites And Depth**
+Sprites no longer fade into walls, and the SSAO effect was removed.
 
 ## Options
 
