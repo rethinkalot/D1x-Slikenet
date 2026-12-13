@@ -1478,7 +1478,7 @@ void newdemo_v1_record_primary_ammo(int new_ammo)
 }
 
 // Unselected bomb ammo: switch to it, ammo event, switch back -- existing events only, so old builds and old demos still work.
-void newdemo_record_bomb_ammo(int bomb)
+void newdemo_v1_record_bomb_ammo(int bomb)
 {
     int cur = Players[Player_num].secondary_weapon;
     int ammo = Players[Player_num].secondary_ammo[bomb];

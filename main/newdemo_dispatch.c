@@ -124,6 +124,9 @@ void newdemo_start_recording_v2(int a) { nd2_selected=1; newdemo2_start_recordin
 #define D2(n,t,a,u,b) void newdemo_##n(t a,u b) { if (nd2_selected) newdemo2_##n(a,b); else newdemo_v1_##n(a,b); }
 #define D3(n,t,a,u,b,v,c) void newdemo_##n(t a,u b,v c) { if (nd2_selected) newdemo2_##n(a,b,c); else newdemo_v1_##n(a,b,c); }
 D0(record_start_demo) D1(record_start_frame,fix,t) D1(record_render_object,object *,o) D1(record_viewer_object,object *,o)
+// The old format's bomb count events write to its own file, which does not exist while a dem2 records: dem2 skips them
+extern void newdemo_v1_record_bomb_ammo(int bomb);
+void newdemo_record_bomb_ammo(int bomb) { if (!nd2_selected) newdemo_v1_record_bomb_ammo(bomb); }
 D1(record_sound,int,n) D3(record_sound_3d,int,n,int,a,int,v) D3(record_sound_3d_once,int,n,int,a,int,v)
 D1(record_sound_once,int,n)
 void newdemo_record_wall_hit_process(int a,int b,int c,int d) { if (nd2_selected) newdemo2_record_wall_hit_process(a,b,c,d); else newdemo_v1_record_wall_hit_process(a,b,c,d); }

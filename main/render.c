@@ -1983,7 +1983,7 @@ void render_mine(int start_seg_num,fix eye_offset)
 					for (sn=0; sn<MAX_SIDES_PER_SEGMENT; sn++)
 						if (WALL_IS_DOORWAY(seg,sn) == WID_TRANSPARENT_WALL || WALL_IS_DOORWAY(seg,sn) == WID_TRANSILLUSORY_WALL)
 						{
-							glAlphaFunc(GL_GEQUAL,0.8);
+							glAlphaFunc(GL_GEQUAL,0.98); // only the solid texels of a grate or window write depth, so shots seen through it are not cut
 							render_side(seg, sn);
 							glAlphaFunc(GL_GEQUAL,0.02);
 						}

@@ -640,10 +640,18 @@ static float *pt_quad(float *v, const float c[4][3], const float col[4], float k
 	static const int order[6] = { 0, 1, 2, 0, 2, 3 };
 	static const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
 	int i;
+	/* A flat quad sits on the surface it hit, so a door frame or grate in front of it cuts part of it away. Pull it
+	 * toward the eye by its size, at least 3 units, as the sprites in ogl.c do (it keeps its place on the screen). */
+	float zf = -(c[0][2] + c[1][2] + c[2][2] + c[3][2]) * 0.25f;
+	float size = fabsf(c[2][0] - c[0][0]), h = fabsf(c[2][1] - c[0][1]);
+	float push, s;
+	if (h > size) size = h;
+	push = size > 3.0f ? size : 3.0f;
+	s = zf > push * 1.5f ? (zf - push) / zf : 1.0f;
 	for (i = 0; i < 6; i++)
 	{
 		int k = order[i];
-		v[0] = c[k][0]; v[1] = c[k][1]; v[2] = c[k][2];
+		v[0] = c[k][0] * s; v[1] = c[k][1] * s; v[2] = c[k][2] * s;
 		v[3] = uv[k][0]; v[4] = uv[k][1];
 		v[5] = col[0]; v[6] = col[1]; v[7] = col[2]; v[8] = col[3];
 		v[9] = kind;

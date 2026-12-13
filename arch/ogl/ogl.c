@@ -1079,13 +1079,19 @@ bool g3_draw_bitmap_full(vms_vector *pos,fix width,fix height,grs_bitmap *bm,
 		color_array[i*4+2]  = b;
 		color_array[i*4+3]  = (grd_curcanv->cv_fade_level >= GR_FADE_OFF)?1.0:(1.0 - (float)grd_curcanv->cv_fade_level / ((float)GR_FADE_LEVELS - 1.0));
 		
-		vertex_array[i*3]   = f2glf(pv.x);
-		vertex_array[i*3+1] = f2glf(pv.y);
-		vertex_array[i*3+2] = -f2glf(pv.z);
+		{
+			// A flat sprite on a wall, grate or floor is cut by it. Slide the sprite along its own line of sight to
+			// the camera by a third of its size: the same picture on screen, but its depth sits in front of the surface.
+			float zf = f2glf(pv.z), push = f2glf(width > height ? width : height) / 1.5f;
+			float s = zf > push * 1.5f ? (zf - push) / zf : 1.0f;
+			vertex_array[i*3]   = f2glf(pv.x) * s;
+			vertex_array[i*3+1] = f2glf(pv.y) * s;
+			vertex_array[i*3+2] = -zf * s;
+		}
 	}
 	glVertexPointer(3, GL_FLOAT, 0, vertex_array);
 	glColorPointer(4, GL_FLOAT, 0, color_array);
-	glTexCoordPointer(2, GL_FLOAT, 0, texcoord_array);  
+	glTexCoordPointer(2, GL_FLOAT, 0, texcoord_array);
 	{
 		// soft edges where the sprite meets a wall, glow in HDR (ogl_fx)
 		int fx_soft = ogl_fx_sprite_begin(vertex_array, 4, f2glf(width < height ? width : height));
@@ -1093,6 +1099,19 @@ bool g3_draw_bitmap_full(vms_vector *pos,fix width,fix height,grs_bitmap *bm,
 		// sprites drawn behind them (dark rings and blotches round an explosion).
 		GLboolean dmask = GL_TRUE;
 		glGetBooleanv(GL_DEPTH_WRITEMASK, &dmask);
+		if (dmask)
+		{
+			// The solid core (alpha 0.5 up) still writes depth, colours off, so a see-through door, grate or fan drawn
+			// after the objects cannot paint over a sprite that is in front of it.
+			GLfloat aref = 0.02f;
+			glGetFloatv(GL_ALPHA_TEST_REF, &aref);
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+			glDepthMask(GL_TRUE);
+			glAlphaFunc(GL_GEQUAL, 0.5f);
+			glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			glAlphaFunc(GL_GEQUAL, aref);
+		}
 		glDepthMask(GL_FALSE);
 		glDrawArrays(GL_TRIANGLE_FAN, 0, 4); // Replaced GL_QUADS
 		glDepthMask(dmask);
