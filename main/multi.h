@@ -64,7 +64,7 @@ extern int multi_protocol; // set and determinate used protocol
 #define MULTI_PROTO_UDP 1 // UDP protocol
 
 // What version of the multiplayer protocol is this? Increment each time something drastic changes in Multiplayer without the version number changes. Can be reset to 0 each time the version of the game changes
-#define MULTI_PROTO_VERSION 30006 // Redux 1.2 + PIG hash in UDP join request + SLikeNet in-game transport + host Change Map message
+#define MULTI_PROTO_VERSION 30007 // Redux 1.2 + PIG hash in UDP join request + SLikeNet in-game transport + host Change Map message
 
 // PROTOCOL VARIABLES AND DEFINES - END
 
@@ -256,6 +256,7 @@ void multi_send_hostage_door_status(int wallnum);
 void multi_send_damage(fix damage, fix shields, ubyte killer_type, ubyte killer_id, ubyte damage_type, object* source);
 void multi_do_damage( const ubyte *buf );
 void multi_send_repair(fix repair, fix shields, ubyte sourcetype);
+void multi_send_shield_state(void); // shield level for other players' shield bubbles (a MULTI_REPAIR, same protocol)
 void multi_do_repair( const ubyte *buf );
 void multi_send_ship_status();
 void multi_do_ship_status( const ubyte *buf );
@@ -310,6 +311,7 @@ void multi_reset_object_texture(object* objp);
 void multi_send_obs_update(ubyte event, ubyte event_data);
 void multi_send_ship_status_for_frame();
 bool is_observing_player();
+void multi_observer_auto_pick(void);
 bool object_is_observer(object* obj);
 int get_observer_game_mode();
 
@@ -529,6 +531,13 @@ typedef struct netgame_info
 	ubyte						HomingUpdateRate;
 	ubyte						RemoteHitSpark;
 	ubyte						AllowCustomModelsTextures;
+	ubyte AllowShieldEffects; // host: shield bubbles allowed (sent at the very end of the game info)
+	ubyte AllowEnhancedTurning; // host: Enhanced Turning allowed (sent after AllowShieldEffects)
+	ubyte EnhancedTurningMax;   // host: highest turn limit allowed, 0 = classic .. 16 = uncapped
+	ubyte LimitProxDup;         // host: Extra Secondaries (x2 and up) leave proximity packs at their original count
+	ubyte AllowParticles;       // host: Enhanced Explosions particles (smoke, sparks, heat shimmer) allowed
+	ubyte AllowCustomTextures;  // host: custom textures allowed (AllowCustomModelsTextures now covers models only)
+	ubyte ReducedGauss;         // host: Gauss with a small push and no splash damage (D2 Disable Gauss Splash); off = full Gauss with splash
 	ubyte						ReducedFlash;
 	ubyte						GaussAmmoStyle;
 	ubyte						team_color[2];

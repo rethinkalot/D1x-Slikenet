@@ -62,6 +62,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "weapon.h"
 #include "sounds.h"
 #include "args.h"
+#include "vr.h"
+#include "cockpit3d.h"
 #include "gameseq.h"
 #include "automap.h"
 #include "text.h"
@@ -191,6 +193,17 @@ void init_cockpit()
 	if (is_observer() && !can_draw_observer_cockpit())
 		PlayerCfg.CurrentCockpitMode = CM_FULL_SCREEN;
 
+	// 3D cockpit: fall back to full screen if the model can't be loaded
+	if (PlayerCfg.CurrentCockpitMode == CM_MODEL_3D && !cockpit3d_available())
+		PlayerCfg.CurrentCockpitMode = CM_FULL_SCREEN;
+
+	// -OpenVR: the 2D cockpit artwork (cockpit, status bar, rear cockpit) has
+	// no place on the floating panel, so VR uses the 3D cockpit instead (full
+	// screen HUD if the model is missing). The saved preference is not changed.
+	if (vrsys_active() &&
+	    (PlayerCfg.CurrentCockpitMode == CM_FULL_COCKPIT || PlayerCfg.CurrentCockpitMode == CM_STATUS_BAR || PlayerCfg.CurrentCockpitMode == CM_REAR_VIEW))
+		PlayerCfg.CurrentCockpitMode = cockpit3d_available() ? CM_MODEL_3D : CM_FULL_SCREEN;
+
 	gr_set_current_canvas(NULL);
 
 	switch( PlayerCfg.CurrentCockpitMode ) {
@@ -231,6 +244,13 @@ void init_cockpit()
 			game_init_render_sub_buffers( x, y, w, h );
 			break;
 		}
+
+		case CM_MODEL_3D:
+			cockpit3d_reload_config(); // pick up cockpit_3d.cfg edits on every F3
+			// World view centred where the raytracer centres it (1/3 from the
+			// top by default); the cockpit model is drawn over the full screen.
+			game_init_render_sub_buffers(0, 0, SWIDTH, cockpit3d_view_height(SHEIGHT));
+			break;
 	}
 
 	gr_set_current_canvas(NULL);
@@ -532,6 +552,11 @@ void calc_frame_time()
 	//
 	// If we are hopelessly behind (e.g. a long stall), resync rather than
 	// sprinting to catch up.
+	// -OpenVR: SteamVR's WaitGetPoses already paced this frame to the
+	// headset's refresh rate, so the game's own limiter stays out of the way.
+	if (vr_compositor_paced())
+		frame_deadline = 0;
+	else
 	{
 		if (!frame_deadline || frame_deadline < perf_start - period)
 			frame_deadline = perf_start;
@@ -675,7 +700,7 @@ void do_cloak_stuff(void)
 			{
 				Players[i].flags &= ~PLAYER_FLAGS_CLOAKED;
 				if (i == Player_num) {
-					digi_play_sample( SOUND_CLOAK_OFF, F1_0);
+					digi_play_sample_ship( SOUND_CLOAK_OFF, F1_0);
 #ifdef NETWORK
 					if (Game_mode & GM_MULTI)
 					{
@@ -702,7 +727,7 @@ void do_invulnerable_stuff(void)
 			Players[Player_num].flags ^= PLAYER_FLAGS_INVULNERABLE;
 			if (FakingInvul==0 && Newdemo_state != ND_STATE_PLAYBACK)
 			{
-				digi_play_sample( SOUND_INVULNERABILITY_OFF, F1_0);
+				digi_play_sample_ship( SOUND_INVULNERABILITY_OFF, F1_0);
 				#ifdef NETWORK
 				if (Game_mode & GM_MULTI)
 				{
@@ -1220,7 +1245,7 @@ int game_handler(window *wind, d_event *event, void *data)
 			digi_stop_digi_sounds();
 
 			if ( (Newdemo_state == ND_STATE_RECORDING) || (Newdemo_state == ND_STATE_PAUSED) )
-				newdemo_stop_recording(0);
+				newdemo_stop_recording(0, 1);
 
 #ifdef NETWORK
 			multi_leave_game();
@@ -1317,6 +1342,7 @@ void GameProcessFrame(void)
 #ifdef NETWORK
 	if (Game_mode & GM_MULTI)
 	{
+		multi_observer_auto_pick();
 		multi_do_frame();
 		if (Netgame.PlayTimeAllowed && ThisLevelTime>=i2f((Netgame.PlayTimeAllowed*5*60)))
 			multi_check_for_killgoal_winner();
@@ -1507,7 +1533,7 @@ void FireLaser()
 					apply_damage_to_player(ConsoleObject, ConsoleObject, damage, 0);
 				} else {
 					create_awareness_event(ConsoleObject, PA_WEAPON_ROBOT_COLLISION);
-					digi_play_sample( SOUND_FUSION_WARMUP, F1_0 );
+					digi_play_sample_ship( SOUND_FUSION_WARMUP, F1_0 );
 					#ifdef NETWORK
 					if (Game_mode & GM_MULTI)
 						multi_send_play_sound(SOUND_FUSION_WARMUP, F1_0);
@@ -1676,5 +1702,10 @@ bool can_draw_observer_cockpit()
 
 	// We can only draw a cockpit in observer mode if the relevant setting is enabled, and we're
 	// observing in first-person mode.
-	return PlayerCfg.ObsShowCockpit[get_observer_game_mode()] && is_observing_player() && !Obs_at_distance;
+	if (!PlayerCfg.ObsShowCockpit[get_observer_game_mode()])
+		return false;
+	if (is_observing_player())
+		return !Obs_at_distance;
+	// free flight in a demo: keep the cockpit / status bar (the gauges then show the empty observer slot, like a ghost)
+	return Newdemo_state == ND_STATE_PLAYBACK;
 }

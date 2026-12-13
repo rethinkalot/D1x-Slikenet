@@ -123,6 +123,7 @@ extern int Game_suspended;          // if non-zero, nothing moves but player
 // from game.c
 void init_game(void);
 void game(void);
+struct window *game_setup(void);
 void close_game(void);
 void init_cockpit(void);
 void calc_frame_time(void);
@@ -174,6 +175,11 @@ extern void save_screen_shot(int automap_flag);
 #define CM_STATUS_BAR       2   // small status bar, w/ reticle
 #define CM_FULL_SCREEN      3   // full screen, no cockpit (w/ reticle)
 #define CM_LETTERBOX        4   // half-height window (for cutscenes)
+#define CM_MODEL_3D         5   // 3D cockpit model (OpenGL), see cockpit3d.c
+
+// Modes that draw the full-screen HUD overlay. The 3D cockpit uses it too
+// until its gauges are drawn onto the cockpit screens.
+#define CM_IS_FULLSCREEN_HUD(m) ((m) == CM_FULL_SCREEN || (m) == CM_MODEL_3D)
 
 extern int Game_window_w,       // width and height of player's game window
            Game_window_h;
@@ -238,4 +244,3 @@ extern game_cheats cheats;
 void game_disable_cheats();
 
 #endif
-

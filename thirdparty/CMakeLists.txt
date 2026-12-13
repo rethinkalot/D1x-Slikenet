@@ -74,6 +74,11 @@ if(DXX_USE_SDL12_COMPAT)
         "${CMAKE_CURRENT_BINARY_DIR}/sdl2"
         EXCLUDE_FROM_ALL
     )
+    if(WIN32 AND TARGET SDL2)
+        # Windows: the game ships one SDL DLL, SDL.dll. It is this SDL2 build under that name;
+        # the SDL 1.2 layer (sdl12-compat, built into the exe below) loads it as SDL.dll.
+        set_target_properties(SDL2 PROPERTIES OUTPUT_NAME "SDL")
+    endif()
 
     set(SDL2_INCLUDE_DIRS
         "${DXX_THIRDPARTY_ROOT}/sdl2/include"
@@ -114,6 +119,7 @@ if(DXX_USE_SDL12_COMPAT)
         target_compile_definitions(dxx_sdl_static PRIVATE
             _REENTRANT
             SDL12_COMPAT_STATIC
+            "SDL20_LIBNAME=\"SDL.dll\""
         )
         if(TARGET SDL2)
             add_dependencies(dxx_sdl_static SDL2)
@@ -312,6 +318,17 @@ if(SDLMIXER)
     target_compile_definitions(dxx_sdl_mixer PRIVATE
         WAV_MUSIC OGG_MUSIC MP3_MUSIC FLAC_MUSIC
     )
+    if(NOT MSVC)
+        # SDL 1.2's SDL_stdinc.h maps SDL_isdigit() and friends straight to the
+        # C library calls without always pulling in their headers. GCC 14+
+        # treats the resulting implicit declarations as errors, so force the
+        # headers in for the SDL_mixer sources only.
+        target_compile_options(dxx_sdl_mixer PRIVATE
+            "SHELL:-include ctype.h"
+            "SHELL:-include stdlib.h"
+            "SHELL:-include string.h"
+        )
+    endif()
     target_include_directories(dxx_sdl_mixer
         PRIVATE "${DXX_THIRDPARTY_ROOT}/sdl-mixer-master/SDL"
         PUBLIC "${DXX_THIRDPARTY_ROOT}/sdl-mixer-master/SDL"

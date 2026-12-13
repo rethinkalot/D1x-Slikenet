@@ -45,6 +45,7 @@ char copyright[] = "DESCENT   COPYRIGHT (C) 1994,1995 PARALLAX SOFTWARE CORPORAT
 #include "3d.h"
 #include "bm.h"
 #include "inferno.h"
+#include "timer.h"
 #include "dxxerror.h"
 #include "game.h"
 #include "segment.h"		//for Side_to_verts
@@ -55,6 +56,7 @@ char copyright[] = "DESCENT   COPYRIGHT (C) 1994,1995 PARALLAX SOFTWARE CORPORAT
 #include "digi.h"
 #include "palette.h"
 #include "args.h"
+#include "vr.h"
 #include "titles.h"
 #include "text.h"
 #include "gauges.h"
@@ -108,6 +110,7 @@ void print_commandline_help()
 	printf( "  -maxfps <n>                   Set maximum framerate to <n>\n\t\t\t\t(default: %i, availble: 1-%i)\n", MAXIMUM_FPS, MAXIMUM_FPS);
 	printf( "  -hogdir <s>                   set shared data directory to <s>\n");
 	printf( "  -nohogdir                     don't try to use shared data directory\n");
+	printf( "  -texturedir <s>               also load texture packs (.dxa, .png) from folder <s>\n");
 	printf( "  -use_players_dir              put player files and saved games in Players subdirectory\n");
 	printf( "  -lowmem                       Lowers animation detail for better performance with\n\t\t\t\tlow memory\n");
 	printf( "  -pilot <s>                    Select pilot <s> automatically\n");
@@ -172,6 +175,27 @@ void print_commandline_help()
 	printf( "  -gl_rgba2_ok <n>              Override DbgGlRGBA2Ok (default: 1)\n");
 	printf( "  -gl_readpixels_ok <n>         Override DbgGlReadPixelsOk (default: 1)\n");
 	printf( "  -gl_gettexlevelparam_ok <n>   Override DbgGlGetTexLevelParamOk (default: 1)\n");
+	printf( "  -glcompat                     Don't ask for an OpenGL core profile context\n");
+	printf( "  -gldebug                      Log OpenGL errors from the driver to the console\n");
+	printf( "  -nohdr                        No HDR, tone mapping or bloom in the 3D view\n");
+	printf( "  -noblastsmoke                 No smoke from explosions (missile and afterburner trails stay)\n");
+	printf( "  -bloom <n>                    Bloom strength in percent (default: 100, 0 = off)\n");
+	printf( "  -noppl                        Dynamic lights per vertex, as before (no per-pixel lighting)\n");
+	printf( "  -nobump                       No surface relief from the wall textures\n");
+	printf( "  -nofxaa                       No FXAA edge smoothing (used when multisampling is off)\n");
+	printf( "  -nolinear                     Overlapping dynamic lights add up as before (not in linear light)\n");
+	printf( "  -grade <n>                    Colour grade strength in percent (default: 40, 0 = off)\n");
+	printf( "  -spec <n>                     Shine of dynamic lights on metal, in percent (default: 100, 0 = off)\n");
+	printf( "  -nosoft                       Sprites cut by walls, as before (no soft edges or glow)\n");
+	printf( "  -shotlight <n>                Brightness of shots' light on walls in percent (default: 102)\n");
+	printf( "  -lampglow <n>                 Glow of lamps and light fixtures in percent (default: 40, 100 = full)\n");
+	printf( "  -lasercore <n>                How hot the core of a shot glows in percent (default: 100, 0 = like its shell)\n");
+	printf( "  -vrlights <n>                 Most moving lights per eye in VR, 1-64 (default: 40; the desktop uses 64)\n");
+	printf( "  -vrglow <percent>             Glow and bloom of energy weapons' shots in VR (default: 130, 100 = as on the desktop)\n");
+	printf( "  -lavaglow <n>                 Glow of lava in percent (default: 35, 100 = like a lamp)\n");
+	printf( "  -shotradius <n>               How far a shot's light reaches, in game units (default: 35, 0 = the game's own)\n");
+	printf( "  -shiplight <percent>          Ships' own light with the OpenGL effects on (default: 40, 100 = the game's own)\n");
+	printf( "  -arealight <n>                The mine's own light in percent (default: 115; lamps themselves a little dimmer)\n");
 #else
 	printf( "  -hwsurface                    Use SDL HW Surface\n");
 	printf( "  -asyncblit                    Use queued blits over SDL. Can speed up rendering\n");
@@ -314,6 +338,11 @@ jmp_buf LeaveEvents;
 int main(int argc, char *argv[])
 {
 	mem_init();
+	// Windows: 1 ms system timer, and no throttling while the window is in the background or
+	// not focused (two copies on one PC, high FPS caps). Done here for every renderer: it used
+	// to be called only from the software renderer's gr_init, which OpenGL and raytracer
+	// builds never run.
+	timer_set_high_res();
 	error_init(msgbox_error);
 	set_warn_func(msgbox_warning);
 	PHYSFSX_init(argc, argv);
@@ -324,6 +353,8 @@ int main(int argc, char *argv[])
 		// MinGW has no __try: catch crashes this way, so they're written to the gamelog (arch/win32/crashdump.c)
 		LONG WINAPI win32_exception_handler(EXCEPTION_POINTERS* exceptionPointers);
 		SetUnhandledExceptionFilter(win32_exception_handler);
+		void win32_install_abort_logger(void);
+		win32_install_abort_logger(); // abort() / C++ terminate leave a line in the gamelog too
 	}
 #endif
 
@@ -341,6 +372,9 @@ int main(int argc, char *argv[])
 		{
 			HANDLE hOut;
 			DWORD mode;
+
+			/* Not the exe's name, so window managers (PowerToys) can tell this window from the game's */
+			SetConsoleTitleA("D1x-Redux Console");
 
 			freopen("CONOUT$", "w", stdout);
 			freopen("CONOUT$", "w", stderr);
@@ -444,6 +478,8 @@ int main(int argc, char *argv[])
 	res_startup_check(); // a saved resolution far bigger than the monitor starts at 960x540 instead
 	gr_set_mode(Game_screen_mode);
 
+	vr_startup();	// -OpenVR
+
 	// Load the palette stuff. Returns non-zero if error.
 	con_printf(CON_DEBUG, "Initializing palette system...\n" );
 	gr_use_palette_table( "PALETTE.256" );
@@ -522,6 +558,7 @@ int main(int argc, char *argv[])
 	show_order_form();
 
 	con_printf( CON_DEBUG, "\nCleanup...\n" );
+	vr_shutdown();
 	close_game();
 	texmerge_close();
 	gamedata_close();

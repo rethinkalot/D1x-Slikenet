@@ -65,7 +65,7 @@ void hostage_rescue( int hostage_number )
 
 	// Do an audio effect
 	if (Newdemo_state != ND_STATE_PLAYBACK)
-		digi_play_sample(SOUND_HOSTAGE_RESCUED, F1_0);
+		digi_play_sample_ship(SOUND_HOSTAGE_RESCUED, F1_0);
 
 	HUD_init_message_literal(HM_DEFAULT, TXT_HOSTAGE_RESCUED);
  }

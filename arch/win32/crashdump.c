@@ -3,6 +3,8 @@
 #include <windows.h>
 #include <DbgHelp.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <signal.h>
 #include <string.h>
 #include "dxxerror.h"
 #include "console.h"
@@ -69,6 +71,56 @@ void win32_create_dump(EXCEPTION_POINTERS* exceptionPointers)
 		MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), hDumpFile, MiniDumpWithDataSegs, &exceptionInfo, NULL, NULL);
 		CloseHandle(hDumpFile);
 	}
+}
+
+// abort() (a failed assert, C++ terminate, a fatal runtime error) skips the exception filter above: log it the same way,
+// with the game code addresses of the calls that led here, so a window that just vanishes leaves a line in the gamelog
+static void win32_abort_handler(int sig)
+{
+	void *frames[48];
+	ULONG_PTR base = (ULONG_PTR)GetModuleHandle(NULL);
+	USHORT n = CaptureStackBackTrace(0, 48, frames, NULL), i;
+	char line[900];
+	int len;
+
+	(void)sig;
+	len = snprintf(line, sizeof(line), "ABORT: abort() called, game code on the stack:");
+	for (i = 0; i < n && len < (int)sizeof(line) - 24; i++)
+		if ((ULONG_PTR)frames[i] >= base && (ULONG_PTR)frames[i] < base + 0x1000000)
+			len += snprintf(line + len, sizeof(line) - len, " exe+%llx", (unsigned long long)((ULONG_PTR)frames[i] - base));
+	con_printf(CON_URGENT, "%s\n", line);
+	con_flush_log();
+	signal(SIGABRT, SIG_DFL);
+	abort();
+}
+
+// The unhandled-exception filter is replaced by some libraries, and a game killed by a fast-fail never reaches it, so a
+// game could vanish with nothing in the gamelog. This sees fatal exceptions first, whoever handles them later.
+static LONG WINAPI win32_vectored_handler(EXCEPTION_POINTERS *ep)
+{
+	switch (ep->ExceptionRecord->ExceptionCode)
+	{
+		case EXCEPTION_ACCESS_VIOLATION: case EXCEPTION_ILLEGAL_INSTRUCTION: case EXCEPTION_IN_PAGE_ERROR:
+		case EXCEPTION_STACK_OVERFLOW: case EXCEPTION_INT_DIVIDE_BY_ZERO: case EXCEPTION_ARRAY_BOUNDS_EXCEEDED:
+		case 0xC0000374: /* heap corruption */ case 0xC0000409: /* stack buffer overrun / fast fail */
+			win32_log_crash(ep);
+			break;
+	}
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// A normal exit leaves this line; a game that dies without it was killed or crashed.
+static void win32_exit_logger(void)
+{
+	con_printf(CON_URGENT, "EXIT: the process is ending through exit()\n");
+	con_flush_log();
+}
+
+void win32_install_abort_logger(void)
+{
+	signal(SIGABRT, win32_abort_handler);
+	AddVectoredExceptionHandler(1, win32_vectored_handler);
+	atexit(win32_exit_logger);
 }
 
 LONG WINAPI win32_exception_handler(EXCEPTION_POINTERS* exceptionPointers)

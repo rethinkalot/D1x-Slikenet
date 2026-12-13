@@ -47,6 +47,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #ifdef OGL
 #include "xmodel.h"
 #include "gauss.h"
+#include "console.h"
 #endif
 
 int N_powerup_types = 0;
@@ -103,7 +104,7 @@ void draw_blob_outline(void)
 void draw_powerup(object *obj)
 {
 #ifdef OGL
-    if (GameCfg.UseCustomModels && (!(Game_mode & GM_MULTI) || Netgame.AllowCustomModelsTextures) &&
+    if (GameCfg.UseCustomModels && (!(Game_mode & GM_MULTI) || Newdemo_state == ND_STATE_PLAYBACK || Netgame.AllowCustomModelsTextures) &&
         xmodel_exists(XM_POWERUP, obj->id)) {
         vms_matrix orient;
         vms_angvec angles;
@@ -326,6 +327,9 @@ int do_powerup(object *obj)
             } else {
                 if (Newdemo_state == ND_STATE_RECORDING)
                     newdemo_record_laser_level(Players[Player_num].laser_level, Players[Player_num].laser_level + 1);
+                // laser pickup log (gamelog.txt): which powerup, when, and the level before/after
+                con_printf(CON_NORMAL, "LASER PICKUP: powerup object %d (segment %d) at time %.3f, laser level %d -> %d\n",
+                           (int)(obj-Objects), obj->segnum, f2fl((fix)GameTime64), Players[Player_num].laser_level+1, Players[Player_num].laser_level+2);
                 Players[Player_num].laser_level++;
 
                 powerup_basic(10, 0, 10, LASER_SCORE, "%s %s %d",TXT_LASER,TXT_BOOSTED_TO, Players[Player_num].laser_level+1);
@@ -352,7 +356,7 @@ int do_powerup(object *obj)
 #ifdef NETWORK
             multi_send_play_sound(Powerup_info[obj->id].hit_sound, F1_0);
 #endif
-            digi_play_sample( Powerup_info[obj->id].hit_sound, F1_0 );
+            digi_play_sample_ship( Powerup_info[obj->id].hit_sound, F1_0 );
             Players[Player_num].flags |= PLAYER_FLAGS_BLUE_KEY;
             powerup_basic(0, 0, 15, KEY_SCORE, "%s %s",TXT_BLUE,TXT_ACCESS_GRANTED);
             if (Game_mode & GM_MULTI)
@@ -370,7 +374,7 @@ int do_powerup(object *obj)
 #ifdef NETWORK
             multi_send_play_sound(Powerup_info[obj->id].hit_sound, F1_0);
 #endif
-            digi_play_sample( Powerup_info[obj->id].hit_sound, F1_0 );
+            digi_play_sample_ship( Powerup_info[obj->id].hit_sound, F1_0 );
             Players[Player_num].flags |= PLAYER_FLAGS_RED_KEY;
             powerup_basic(15, 0, 0, KEY_SCORE, "%s %s",TXT_RED,TXT_ACCESS_GRANTED);
             if (Game_mode & GM_MULTI)
@@ -388,7 +392,7 @@ int do_powerup(object *obj)
 #ifdef NETWORK
             multi_send_play_sound(Powerup_info[obj->id].hit_sound, F1_0);
 #endif
-            digi_play_sample( Powerup_info[obj->id].hit_sound, F1_0 );
+            digi_play_sample_ship( Powerup_info[obj->id].hit_sound, F1_0 );
             Players[Player_num].flags |= PLAYER_FLAGS_GOLD_KEY;
             powerup_basic(15, 15, 7, KEY_SCORE, "%s %s",TXT_YELLOW,TXT_ACCESS_GRANTED);
             if (Game_mode & GM_MULTI)
@@ -567,7 +571,7 @@ int do_powerup(object *obj)
         if (Game_mode & GM_MULTI) // Added by Rob, take this out if it turns out to be not good for net games!
             multi_send_play_sound(Powerup_info[id].hit_sound, F1_0);
         #endif
-        digi_play_sample( Powerup_info[id].hit_sound, F1_0 );
+        digi_play_sample_ship( Powerup_info[id].hit_sound, F1_0 );
     }
 
     return used;

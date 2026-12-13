@@ -56,7 +56,11 @@
 #include "playsave.h"
 #include "args.h"
 #include "xmodel.h"
+#include "cockpit3d.h"
+#include "vr.h"
 #include "oglprog.h"
+#include "ogl_fx.h"
+#include "newdemo.h"
 
 //change to 1 for lots of spew.
 #if 0
@@ -79,6 +83,10 @@
 unsigned char *ogl_pal=gr_palette;
 
 int last_width=-1,last_height=-1;
+
+// VR eye passes: off-centre frustum (left, right, bottom, top at near = 1).
+int ogl_vr_frustum_active = 0;
+float ogl_vr_frustum[4];
 int GL_TEXTURE_2D_enabled=-1;
 int GL_texclamp_enabled=-1;
 GLfloat ogl_maxanisotropy = 0;
@@ -254,6 +262,8 @@ void ogl_smash_texture_list_internal(void){
 	}
 
 	xmodel_free_gl_all();
+	cockpit3d_free_gl();
+	vrsys_free_gl();
 
 #ifdef OGL_MERGE
 	ogl_done_prog();
@@ -261,7 +271,7 @@ void ogl_smash_texture_list_internal(void){
 }
 
 int ogl_allow_png(void){
-	return GameCfg.UseCustomTextures && (!(Game_mode & GM_MULTI) || Netgame.AllowCustomModelsTextures);
+	return GameCfg.UseCustomTextures && (!(Game_mode & GM_MULTI) || Newdemo_state == ND_STATE_PLAYBACK || Netgame.AllowCustomTextures);
 }
 
 void ogl_smash_png_textures(void){
@@ -712,6 +722,24 @@ int gr_disk(fix x,fix y,fix r)
 /*
  * Draw flat-shaded Polygon (Lasers, Drone-arms, Driller-ears)
  */
+// A flat-coloured bolt drawn more vividly (weapon_fx.cfg "vivid", set while a shot is drawn):
+// its colours pushed away from white, the strongest channel kept. The stock laser 3 bolt (a
+// pale blue shell plus a pale blue core added on top) otherwise looks white.
+float ogl_flat_vivid;
+void ogl_vivid_rgb(float rgb[3], float vivid)
+{
+	float m;
+	int i;
+	if (vivid <= 0)
+		return;
+	m = rgb[0] > rgb[1] ? (rgb[0] > rgb[2] ? rgb[0] : rgb[2]) : (rgb[1] > rgb[2] ? rgb[1] : rgb[2]);
+	for (i = 0; i < 3; i++)
+	{
+		rgb[i] = m - (m - rgb[i]) * (1.0f + vivid);
+		if (rgb[i] < 0)
+			rgb[i] = 0;
+	}
+}
 bool g3_draw_poly(int nv,g3s_point **pointlist)
 {
 	int c, index3, index4;
@@ -729,6 +757,12 @@ bool g3_draw_poly(int nv,g3s_point **pointlist)
 	color_r = PAL2Tr(c);
 	color_g = PAL2Tg(c);
 	color_b = PAL2Tb(c);
+	if (ogl_flat_vivid > 0)
+	{
+		float rgb[3] = { color_r, color_g, color_b };
+		ogl_vivid_rgb(rgb, ogl_flat_vivid);
+		color_r = rgb[0]; color_g = rgb[1]; color_b = rgb[2];
+	}
 
 	if (grd_curcanv->cv_fade_level >= GR_FADE_OFF)
 		color_a = 1.0;
@@ -749,7 +783,21 @@ bool g3_draw_poly(int nv,g3s_point **pointlist)
 
 	glVertexPointer(3, GL_FLOAT, 0, vertex_array);
 	glColorPointer(4, GL_FLOAT, 0, color_array);
-	glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
+	{
+		// flat-shaded shots (the laser bolts): glow in HDR like textured ones (ogl_fx)
+		GLuint fx_prog = ogl_fx_face_emissive > 0 && !ogl_fx_face_lit ? ogl_fx_lit_program() : 0;
+		GLint prev_prog = 0;
+		if (fx_prog) {
+			glGetIntegerv(GL_CURRENT_PROGRAM, &prev_prog);
+			glUseProgram(fx_prog);
+			ogl_fx_face_attrib(0);
+		}
+		glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
+		if (fx_prog) {
+			ogl_fx_face_attrib(-1);
+			glUseProgram((GLuint)prev_prog);
+		}
+	}
 	glDisableClientState(GL_VERTEX_ARRAY);
 	glDisableClientState(GL_COLOR_ARRAY);
 
@@ -828,7 +876,25 @@ bool g3_draw_tmap(int nv,g3s_point **pointlist,g3s_uvl *uvl_list,g3s_lrgb *light
 		glTexCoordPointer(2, GL_FLOAT, 0, texcoord_array);  
 	}
 	
-	glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
+	{
+		// walls and robots in the 3D view: per-pixel dynamic light (ogl_fx)
+		// (weapons aren't lit per pixel; in HDR they glow instead)
+		int fx_lit_face = ogl_fx_face_lit && !(bm->bm_flags & BM_FLAG_NO_LIGHTING);
+		GLuint fx_prog = tmap_drawer_ptr == draw_tmap ? ogl_fx_lit_program() : 0;
+		GLint prev_prog = 0;
+		if (fx_prog) {
+			glGetIntegerv(GL_CURRENT_PROGRAM, &prev_prog);
+			glUseProgram(fx_prog);
+			if (fx_lit_face && bm->gltexture)
+				ogl_fx_face_detail(bm->gltexture->handle); // bump map from the wall texture
+			ogl_fx_face_attrib(fx_lit_face);
+		}
+		glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
+		if (fx_prog) {
+			ogl_fx_face_attrib(-1);
+			glUseProgram((GLuint)prev_prog);
+		}
+	}
 	
 	glDisableClientState(GL_VERTEX_ARRAY);
 	glDisableClientState(GL_COLOR_ARRAY);
@@ -938,7 +1004,11 @@ bool g3_draw_tmap_2(int nv, g3s_point **pointlist, g3s_uvl *uvl_list, g3s_lrgb *
 	glVertexAttribPointer(OGL_ATEXCOORD2, 2, GL_FLOAT, GL_FALSE, 0, texcoordovl_array);
 	glEnableVertexAttribArray(OGL_ATEXCOORD2);
 
+	if (ogl_fx_face_lit && !(bmbot->bm_flags & BM_FLAG_NO_LIGHTING) && bmbot->gltexture)
+		ogl_fx_face_detail(bmbot->gltexture->handle); // bump map from the base texture
+	ogl_fx_face_attrib(ogl_fx_face_lit && !(bmbot->bm_flags & BM_FLAG_NO_LIGHTING)); // per-pixel light / glow
 	glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
+	ogl_fx_face_attrib(-1);
 
 	glDisableVertexAttribArray(OGL_APOS);
 	glDisableVertexAttribArray(OGL_ACOLOR);
@@ -1016,7 +1086,19 @@ bool g3_draw_bitmap_full(vms_vector *pos,fix width,fix height,grs_bitmap *bm,
 	glVertexPointer(3, GL_FLOAT, 0, vertex_array);
 	glColorPointer(4, GL_FLOAT, 0, color_array);
 	glTexCoordPointer(2, GL_FLOAT, 0, texcoord_array);  
-	glDrawArrays(GL_TRIANGLE_FAN, 0, 4); // Replaced GL_QUADS
+	{
+		// soft edges where the sprite meets a wall, glow in HDR (ogl_fx)
+		int fx_soft = ogl_fx_sprite_begin(vertex_array, 4, f2glf(width < height ? width : height));
+		// A sprite's see-through edge pixels must not write depth: they cut holes in the smoke and other
+		// sprites drawn behind them (dark rings and blotches round an explosion).
+		GLboolean dmask = GL_TRUE;
+		glGetBooleanv(GL_DEPTH_WRITEMASK, &dmask);
+		glDepthMask(GL_FALSE);
+		glDrawArrays(GL_TRIANGLE_FAN, 0, 4); // Replaced GL_QUADS
+		glDepthMask(dmask);
+		if (fx_soft)
+			ogl_fx_sprite_end();
+	}
 	glDisableClientState(GL_VERTEX_ARRAY);
 	glDisableClientState(GL_COLOR_ARRAY);
 	glDisableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -1173,7 +1255,10 @@ void ogl_start_frame(void){
 #ifdef OGLES
 	perspective(90.0,1.0,0.1,5000.0);   
 #else
-	gluPerspective(90.0,1.0,0.1,5000.0);
+	if (ogl_vr_frustum_active)
+		glFrustum(0.1*ogl_vr_frustum[0], 0.1*ogl_vr_frustum[1], 0.1*ogl_vr_frustum[2], 0.1*ogl_vr_frustum[3], 0.1, 5000.0);
+	else
+		gxPerspective(90.0,1.0,0.1,5000.0);
 #endif
 	glMatrixMode(GL_MODELVIEW);
 	glLoadIdentity();//clear matrix
@@ -1602,7 +1687,7 @@ int ogl_loadtexture (unsigned char *data, int dxo, int dyo, ogl_texture *tex, in
 #ifndef OGLES // see comment above
 	if (texfilt)
 	{
-		gluBuild2DMipmaps (
+		gxBuild2DMipmaps (
 				GL_TEXTURE_2D, tex->internalformat, 
 				tex->tw, tex->th, tex->format, 
 				GL_UNSIGNED_BYTE, 
@@ -1667,6 +1752,11 @@ void ogl_loadrgbtexture(grs_bitmap *bm, unsigned char *rgb, int texfilt)
 	ogl_loadtexture(rgb, 0, 0, bm->gltexture, bm->bm_flags, 3, texfilt);
 }
 
+// 1 while a 2D cockpit view is up (full cockpit, rear view, status bar): HUD bitmaps then take RETHINK's "b" art
+// (<name>b.png: gauge03b...) where it exists; DMAX's 3D cockpit and the rest use the plain names (2026-12-06).
+int ogl_hud_variant_b = 0;
+extern int hud_bitmap_takes_b(grs_bitmap *bm);   // gamerend.c
+
 void ogl_loadbmtexture_f(grs_bitmap *bm, int texfilt, const char *bitmapname)
 {
 	unsigned char *buf;
@@ -1685,8 +1775,23 @@ void ogl_loadbmtexture_f(grs_bitmap *bm, int texfilt, const char *bitmapname)
 		char filename[64];
 		png_data pdata;
 
-		sprintf(filename, /*"textures/"*/ "%s.png", bitmapname);
-		if (read_png(filename, &pdata))
+		int have_png = 0;
+		if (ogl_hud_variant_b && hud_bitmap_takes_b(bm))
+		{
+			// animated frames: targ01#0 -> targ01b#0 (the b goes before the frame number); others: gauge03 -> gauge03b
+			const char *hash = strchr(bitmapname, '#');
+			if (hash)
+				sprintf(filename, "%.*sb%s.png", (int)(hash - bitmapname), bitmapname, hash);
+			else
+				sprintf(filename, "%sb.png", bitmapname);
+			have_png = read_png(filename, &pdata);
+		}
+		if (!have_png)
+		{
+			sprintf(filename, /*"textures/"*/ "%s.png", bitmapname);
+			have_png = read_png(filename, &pdata);
+		}
+		if (have_png)
 		{
 			/* con_printf(CON_DEBUG,"%s: %ux%ux%i p=%i(%i) c=%i a=%i chans=%i\n", filename, pdata.width, pdata.height, pdata.depth, pdata.paletted, pdata.num_palette, pdata.color, pdata.alpha, pdata.channels); */
 			if (pdata.depth == 8 && pdata.color)
@@ -1890,6 +1995,13 @@ void ogl_freebmtexture(grs_bitmap *bm){
 /*
  * Menu / gauges 
  */
+// Optional colour + alpha for the next ogl_ubitmapm_cs draws (shield gauge pulse); a < 0 = off.
+static GLfloat ogl_bitmap_tint[4] = { 1.0f, 1.0f, 1.0f, -1.0f };
+void ogl_set_bitmap_tint(float r, float g, float b, float a)
+{
+	ogl_bitmap_tint[0] = r; ogl_bitmap_tint[1] = g; ogl_bitmap_tint[2] = b; ogl_bitmap_tint[3] = a;
+}
+
 bool ogl_ubitmapm_cs(int x, int y,int dw, int dh, grs_bitmap *bm,int c, int scale) // to scale bitmaps
 {
 	GLfloat xo,yo,xf,yf,u1,u2,v1,v2,color_r,color_g,color_b,h;
@@ -1959,10 +2071,15 @@ bool ogl_ubitmapm_cs(int x, int y,int dw, int dh, grs_bitmap *bm,int c, int scal
 		color_b = CPAL2Tb(c);
 	}  
 
+	if (ogl_bitmap_tint[3] >= 0.0f) {
+		color_r = ogl_bitmap_tint[0];
+		color_g = ogl_bitmap_tint[1];
+		color_b = ogl_bitmap_tint[2];
+	}
 	color_array[0] = color_array[4] = color_array[8] = color_array[12] = color_r;
 	color_array[1] = color_array[5] = color_array[9] = color_array[13] = color_g;
 	color_array[2] = color_array[6] = color_array[10] = color_array[14] = color_b;
-	color_array[3] = color_array[7] = color_array[11] = color_array[15] = 1.0;
+	color_array[3] = color_array[7] = color_array[11] = color_array[15] = ogl_bitmap_tint[3] >= 0.0f ? ogl_bitmap_tint[3] : 1.0;
 
 	vertex_array[0] = xo;
 	vertex_array[1] = yo;

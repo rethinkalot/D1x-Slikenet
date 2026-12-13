@@ -23,6 +23,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #include "game.h"
 #include "multi.h"
+#include "vclip.h"
+#include "shieldfx.h"
 #include "mission.h"
 #include "gameseg.h"
 #include "object.h"
@@ -43,6 +45,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "endlevel.h"
 #include "key.h"
 #include "playsave.h"
+#include "slikenet_bridge.h"
 #include "timer.h"
 #include "digi.h"
 #include "sounds.h"
@@ -66,6 +69,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "customsnd.h"
 #endif
 #include "args.h"
+#include "fvi.h"
 
 //
 // Local macros and prototypes
@@ -1401,6 +1405,8 @@ void multi_do_frame(void)
 
     multi_send_message(); // Send any waiting messages
 
+    multi_send_shield_state(); // for other players' shield bubbles
+
     if (Game_mode & GM_MULTI_ROBOTS)
     {
         multi_check_robot_timeout();
@@ -2156,6 +2162,16 @@ static int multi_is_link_message(const char *text)
     return !strncmp(text, "SLikeNet Link Success", 21);
 }
 
+// Another player's chat line "<my name>'s port closed to <them>" (net_udp.c): their lane to this PC failed
+static int multi_link_failure_about_me(const char *text)
+{
+    size_t n = strlen(Players[Player_num].callsign);
+
+    if (!n || d_strnicmp(text, Players[Player_num].callsign, n))
+        return 0;
+    return !strncmp(text + n, "'s port closed to ", 18);
+}
+
 // Chat sound: the SLikeNet handshake line and observer chat play slikenetmsg.wav when it is there, other chat the usual beep
 static void multi_chat_sound(int slikenet)
 {
@@ -2209,6 +2225,34 @@ void multi_do_message(const ubyte *cbuf)
         mesbuf[t+2] = from_obs_host ? BM_XRGB(8, 8, 32) : BM_XRGB(0, 31, 0);
         mesbuf[t+3] = 0;
 
+        if (multi_link_failure_about_me(buf+2))
+        {
+            // The host cannot reach this PC's SLikeNet and is about to remove us: the reason, over the frozen game,
+            // and OK leaves the game (the others carry on)
+            static int box_open;
+            unsigned my_port = 0, d1, d2, d3, d4;
+            char who[CALLSIGN_LEN + 1];
+
+            multi_sending_message[(int)buf[1]] = 0;
+            if (box_open || !(Game_mode & GM_NETWORK) || Network_status != NETSTAT_PLAYING)
+                return;
+            box_open = 1;
+            strncpy(who, Players[(int)buf[1]].callsign, sizeof(who) - 1);
+            who[sizeof(who) - 1] = 0;
+            slikenet_get_stats(&my_port, &d1, &d2, &d3, &d4);
+            multi_chat_sound(1);
+            nm_messagebox(TXT_WARNING, 1, TXT_OK, "SLikeNet: %s's port closed to %s\nOpen and forward UDP port %u\n(firewall and router).\n\nYou will leave the game.", Players[Player_num].callsign, who, my_port);
+            if (Game_mode & GM_NETWORK)
+            {
+                if (Network_status == NETSTAT_PLAYING)
+                    multi_leave_game();
+                multi_quit_game = 1;
+                game_leave_menus();
+                multi_reset_stuff();
+            }
+            box_open = 0;
+            return;
+        }
         multi_chat_sound(from_obs_host || multi_is_link_message((const char *)cbuf + 2));
         HUD_init_message(HM_MULTI, "%s %s", mesbuf, buf+2);
         multi_sending_message[(int)buf[1]] = 0;
@@ -2243,7 +2287,8 @@ void multi_do_obs_message(const ubyte *cbuf)
         return;
     }
     const char *buf = (const char*)cbuf;
-
+
+
     multi_chat_sound(1);
     HUD_init_message(HM_MULTI, "%c%c%s", CC_COLOR, BM_XRGB(8, 8, 32), buf+2);
 }
@@ -4265,6 +4310,69 @@ void multi_consistency_error(int reset)
     multi_reset_stuff();
 }
 
+// Extra Primaries: a copy goes a pickup's reach away from the original and from the other
+// copies, not on top of it. Stacked, flying through one grabbed them all at once, and a laser
+// went up two levels. Only a spot the powerup can reach in a straight line, clear of the
+// walls, is used: along the segment's sides first, then the axes, then shorter distances.
+// Where there is no room at all, the copy stays on the original as before.
+static int dup_powerup_spot(object *orig, vms_vector *taken, int ntaken, vms_vector *spot)
+{
+	static const signed char axes[][3] = {
+		{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1},
+		{1,1,0},{1,-1,0},{-1,1,0},{-1,-1,0},{1,0,1},{1,0,-1},
+		{-1,0,1},{-1,0,-1},{0,1,1},{0,1,-1},{0,-1,1},{0,-1,-1} };
+	int nsides = MAX_SIDES_PER_SEGMENT, ndirs = nsides + (int)(sizeof(axes) / sizeof(axes[0]));
+	fix reach = 2 * (orig->size + Polygon_models[Player_ship->model_num].rad) + F1_0;
+	int step, d, i;
+
+	for (step = 4; step >= 2; step--)
+	{
+		fix want = reach * step / 4;
+		for (d = 0; d < ndirs; d++)
+		{
+			vms_vector dir, end;
+			fvi_query fq;
+			fvi_info hit;
+
+			if (d < nsides)
+			{
+				compute_center_point_on_side(&dir, &Segments[orig->segnum], d);
+				vm_vec_sub2(&dir, &orig->pos);
+			}
+			else
+			{
+				dir.x = axes[d - nsides][0] * F1_0;
+				dir.y = axes[d - nsides][1] * F1_0;
+				dir.z = axes[d - nsides][2] * F1_0;
+			}
+			if (vm_vec_normalize_quick(&dir) == 0)
+				continue;
+			vm_vec_scale_add(&end, &orig->pos, &dir, want);
+
+			fq.p0 = &orig->pos;
+			fq.p1 = &end;
+			fq.startseg = orig->segnum;
+			fq.rad = orig->size;
+			fq.thisobjnum = orig - Objects;
+			fq.ignore_obj_list = NULL;
+			fq.flags = 0;
+			if (find_vector_intersection(&fq, &hit) != HIT_NONE || hit.hit_seg < 0)
+				continue;
+
+			for (i = 0; i < ntaken; i++)
+				if (vm_vec_dist_quick(&end, &taken[i]) < want)
+					break;
+			if (i < ntaken)
+				continue;
+
+			*spot = end;
+			return hit.hit_seg;
+		}
+	}
+	*spot = orig->pos;
+	return orig->segnum;
+}
+
 int is_dupable_primary(int id) {
     switch(id) {
         case POW_LASER:
@@ -4506,8 +4614,15 @@ multi_prep_level(void)
             {
                 if(Netgame.PrimaryDupFactor > 1) {
                     if(is_dupable_primary(Objects[i].id)) {
+                        vms_vector taken[8];	// the original and its copies (up to 8 in all)
+                        int ntaken = 1;
+                        taken[0] = Objects[i].pos;
                         for(int dup = 0; dup < Netgame.PrimaryDupFactor - 1; dup++) {
-                            objnum = obj_create(OBJ_POWERUP, Objects[i].id, Objects[i].segnum, &Objects[i].pos, &vmd_identity_matrix, Powerup_info[Objects[i].id].size, CT_POWERUP, MT_PHYSICS, RT_POWERUP);
+                            vms_vector spot;
+                            int spot_seg = dup_powerup_spot(&Objects[i], taken, ntaken, &spot);
+                            if (ntaken < 8)
+                                taken[ntaken++] = spot;
+                            objnum = obj_create(OBJ_POWERUP, Objects[i].id, spot_seg, &spot, &vmd_identity_matrix, Powerup_info[Objects[i].id].size, CT_POWERUP, MT_PHYSICS, RT_POWERUP);
                             // con_printf(CON_NORMAL, "Duped %d (%d) as %d\n", i, objnum, Objects[i].id); 							
                             if (objnum != -1)
                             {
@@ -4524,7 +4639,7 @@ multi_prep_level(void)
                 }
 
                 if(Netgame.SecondaryDupFactor > 1) {
-                    if(is_dupable_secondary(Objects[i].id)) {					
+                    if(is_dupable_secondary(Objects[i].id) && !(Netgame.LimitProxDup && Objects[i].id == POW_PROXIMITY_WEAPON)) {					
                         for(int dup = 0; dup < Netgame.SecondaryDupFactor - 1; dup++) {
                             objnum = obj_create(OBJ_POWERUP, Objects[i].id, Objects[i].segnum, &Objects[i].pos, &vmd_identity_matrix, Powerup_info[Objects[i].id].size, CT_POWERUP, MT_PHYSICS, RT_POWERUP);
 
@@ -4987,6 +5102,8 @@ void multi_send_damage(fix damage, fix shields, ubyte killer_type, ubyte killer_
 
 void multi_do_damage( const ubyte *buf )
 {
+    if (buf[1] < MAX_PLAYERS)
+        shieldfx_remote_state(buf[1], GET_INTEL_INT(buf + 6) > 0 ? GET_INTEL_INT(buf + 6) : 0, 0, 0, 0, 0);
     {
         fix old_shields = Players[buf[1]].shields;
         fix new_shields = GET_INTEL_INT(buf + 6);
@@ -5033,8 +5150,38 @@ void multi_send_repair(fix repair, fix shields, ubyte sourcetype)
     multi_send_data_direct( multibuf, 11, multi_who_is_master(), 2);
 }
 
+// Our shield level, for the other players' shield bubbles (low-shield flicker, collapse at 0,
+// back up at 1). No new message type, so the protocol stays the same: it is a MULTI_REPAIR with
+// no repair in it, a message every D1 game already reads (older games just note the shields).
+// Sent to everyone when the whole points change (at most ~12 a second) and once a second.
+void multi_send_shield_state(void)
+{
+    static fix64 last_sent = 0;
+    static int last_points = -1000;
+    ubyte buf[11];
+    const fix shields = Players[Player_num].shields;
+    const int points = shields < F1_0 ? (shields < 0 ? -1 : 0) : f2i(shields);
+    const fix64 since = GameTime64 - last_sent;
+
+    if (!(Game_mode & GM_NETWORK) || Player_num < 0 || is_observer())
+        return;
+    if (since >= 0 && since < F1_0 && !(points != last_points && since >= F1_0 / 12))
+        return;
+    last_sent = GameTime64;
+    last_points = points;
+
+    buf[0] = MULTI_REPAIR;
+    buf[1] = (ubyte)Player_num;
+    PUT_INTEL_INT(buf + 2, 0);                          // no repair
+    PUT_INTEL_INT(buf + 6, shields > 0 ? shields : 0);  // shields now
+    buf[10] = 0;
+    multi_send_data(buf, 11, 0);
+}
+
 void multi_do_repair( const ubyte *buf )
 {
+    if (buf[1] < MAX_PLAYERS)
+        shieldfx_remote_state(buf[1], GET_INTEL_INT(buf + 6) > 0 ? GET_INTEL_INT(buf + 6) : 0, 0, 0, 0, 0);
     {
         fix old_shields = Players[buf[1]].shields;
         fix new_shields = GET_INTEL_INT(buf + 6);
@@ -5113,6 +5260,40 @@ void multi_do_ship_status( const ubyte *buf )
     }
 }
 
+// A joined observer starts on the free camera. Four seconds into the game, move the view to the first
+// connected player; later the observer chooses freely (the keys, or back to the free camera).
+void multi_observer_auto_pick(void)
+{
+    static fix64 start = 0;
+    static int done = 0;
+    int i;
+
+    if (!is_observer() || Newdemo_state == ND_STATE_PLAYBACK) {
+        done = 0;
+        start = 0;
+        return;
+    }
+    if (done)
+        return;
+    if (!start)
+        start = timer_query();
+    if (is_observing_player()) {
+        done = 1;
+        return;
+    }
+    if (timer_query() - start < 4 * F1_0)   // after the SLikeNet link line (2 s) and its chat line (3 s)
+        return;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        if (i != Player_num && Players[i].connected == CONNECT_PLAYING && !(Netgame.host_is_obs && i == 0)) {
+            set_obs(i);
+            Obs_at_distance = 1;                 // join in third person
+            init_cockpit();
+            done = 1;
+            return;
+        }
+    }
+}
+
 bool is_observing_player() {
     return is_observer() && (Current_obs_player != OBSERVER_PLAYER_ID && (!multi_i_am_master() || Current_obs_player != 0));
 }
@@ -5124,11 +5305,12 @@ bool object_is_observer(object* obj)
 
 int get_observer_game_mode()
 {
+    int mode = (Newdemo_state == ND_STATE_PLAYBACK) ? (Newdemo_game_mode & ~GM_OBSERVER) : Game_mode;
     // Co-op - check for flag
-    if (Game_mode & GM_MULTI_COOP)
+    if (mode & GM_MULTI_COOP)
         return 3;
     // Teams - check for flag
-    else if (Game_mode & GM_TEAM)
+    else if (mode & GM_TEAM)
         return 2;
     // We are some kind of free-for-all mode. Check the player count
     else if (N_players > 2)
@@ -6202,4 +6384,7 @@ multi_do_create_explosion2(const ubyte *buf)
     type = GET_INTEL_INT(buf + count); count += 4;
 
     object_create_explosion(segnum, &new_pos, size, type);
+    // a confirmed hit on that player: their shield bubble ripples too (shieldfx.c)
+    if (type == VCLIP_PLAYER_HIT)
+        shieldfx_confirmed_hit(pnum, &new_pos);
 }

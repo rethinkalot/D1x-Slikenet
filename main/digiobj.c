@@ -26,6 +26,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "digi.h"
 #include "sounds.h"
 #include "args.h"
+#include "console.h"
 #include "key.h"
 #include "newdemo.h"
 #include "game.h"
@@ -182,12 +183,42 @@ void digi_play_sample( int soundno, fix max_volume )
 }
 
 
+// The cockpit sound of an event at the player's own ship (your gunfire): flat while playing, as always. A dem2 records
+// it by place instead of flat, so watching another player does not play it from the recorder's cockpit.
+// -demolog: a flushed line before and after each step, so a game that dies here leaves the last step in the gamelog
+#define DIGI_CRUMB(...) do { if ( GameArg.DemoLog ) { con_printf( CON_NORMAL, __VA_ARGS__ ); con_flush_log(); } } while (0)
+void digi_play_sample_at( int soundno, fix max_volume, short segnum, vms_vector *pos )
+{
+	DIGI_CRUMB( "sound-at: sound %d seg %d recording %d\n", soundno, (int)segnum, Newdemo_state == ND_STATE_RECORDING );
+	if ( Newdemo_state == ND_STATE_RECORDING && !newdemo_record_sound_at( soundno, segnum, pos, max_volume, F1_0 * 256 ) )
+		newdemo_record_sound( soundno );
+	DIGI_CRUMB( "sound-at: recorded\n" );
+
+	soundno = digi_xlat_sound(soundno);
+
+	if (soundno < 0 ) return;
+
+	digi_start_sound( soundno, max_volume, 0xffff/2, 0, -1, -1, -1 );
+	DIGI_CRUMB( "sound-at: played\n" );
+}
+
+void digi_play_sample_ship( int soundno, fix max_volume )
+{
+	DIGI_CRUMB( "sound-ship: sound %d console object %s\n", soundno, ConsoleObject ? "set" : "NULL" );
+	if ( ConsoleObject )
+		digi_play_sample_at( soundno, max_volume, ConsoleObject->segnum, &ConsoleObject->pos );
+	else
+		digi_play_sample( soundno, max_volume );
+}
+
+static int Digi_sound_at_recorded; // set while digi_play_sound_at has recorded the sound by place
+
 void digi_play_sample_3d( int soundno, int angle, int volume, int no_dups )
 {
 
 	no_dups = 1;
 
-	if ( Newdemo_state == ND_STATE_RECORDING )		{
+	if ( Newdemo_state == ND_STATE_RECORDING && !Digi_sound_at_recorded )		{
 		if ( no_dups )
 			newdemo_record_sound_3d_once( soundno, angle, volume );
 		else
@@ -326,6 +357,18 @@ void digi_start_sound_object(int i)
 //sounds longer than this get their 3d aspects updated
 #define SOUND_3D_THRESHHOLD  (digi_sample_rate * 3 / 2)	//1.5 seconds
 
+// A one-shot sound at a place, played from where the viewer is. A demo records it by place, so watching
+// another player plays it from their point of view; older demos and v1 recordings keep the pan and volume.
+void digi_play_sound_at( int org_soundnum, short segnum, vms_vector *pos, fix max_volume, fix max_distance )
+{
+	int volume, pan;
+	if ( Newdemo_state == ND_STATE_RECORDING && newdemo_record_sound_at( org_soundnum, segnum, pos, max_volume, max_distance ) )
+		Digi_sound_at_recorded = 1;
+	digi_get_sound_loc( &Viewer->orient, &Viewer->pos, Viewer->segnum, pos, segnum, max_volume, &volume, &pan, max_distance );
+	digi_play_sample_3d( org_soundnum, pan, volume, 0 );
+	Digi_sound_at_recorded = 0;
+}
+
 int digi_link_sound_to_object3( int org_soundnum, short objnum, int forever, fix max_volume, fix  max_distance, int loop_start, int loop_end )
 {
 
@@ -348,8 +391,7 @@ int digi_link_sound_to_object3( int org_soundnum, short objnum, int forever, fix
 
 	if ( !forever ) { 		// && GameSounds[soundnum - SOUND_OFFSET].length < SOUND_3D_THRESHHOLD)	{
 		// Hack to keep sounds from building up...
-		digi_get_sound_loc( &Viewer->orient, &Viewer->pos, Viewer->segnum, &Objects[objnum].pos, Objects[objnum].segnum, max_volume,&volume, &pan, max_distance );
-		digi_play_sample_3d( org_soundnum, pan, volume, 0 );
+		digi_play_sound_at( org_soundnum, Objects[objnum].segnum, &Objects[objnum].pos, max_volume, max_distance );
 		return -1;
 	}
 
@@ -436,8 +478,7 @@ int digi_link_sound_to_pos2( int org_soundnum, short segnum, short sidenum, vms_
 
 	if ( !forever ) { 	//&& GameSounds[soundnum - SOUND_OFFSET].length < SOUND_3D_THRESHHOLD)	{
 		// Hack to keep sounds from building up...
-		digi_get_sound_loc( &Viewer->orient, &Viewer->pos, Viewer->segnum, pos, segnum, max_volume, &volume, &pan, max_distance );
-		digi_play_sample_3d( org_soundnum, pan, volume, 0 );
+		digi_play_sound_at( org_soundnum, segnum, pos, max_volume, max_distance );
 		return -1;
 	}
 

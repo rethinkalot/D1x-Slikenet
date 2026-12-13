@@ -133,6 +133,7 @@ void ReadCmdArgs(void)
 		GameArg.SysMaxFPS = MAXIMUM_FPS;
 
 	GameArg.SysHogDir = get_str_arg("-hogdir", NULL);
+	GameArg.SysTextureDir = get_str_arg("-texturedir", NULL);
 	if (GameArg.SysHogDir == NULL)
 		GameArg.SysNoHogDir = FindArg("-nohogdir");
 
@@ -142,6 +143,7 @@ void ReadCmdArgs(void)
 	GameArg.SysWindow 		= FindArg("-window");
 	GameArg.SysNoBorders 		= FindArg("-noborders");
 	GameArg.SysNoTitles 		= FindArg("-notitles");
+	GameArg.SysOpenVR 		= FindArg("-OpenVR");
 	GameArg.SysAutoDemo 		= FindArg("-autodemo");
 
 	// Control Options
@@ -222,6 +224,79 @@ void ReadCmdArgs(void)
 	GameArg.DbgGlRGBA2Ok 		= get_int_arg("-gl_rgba2_ok", 1);
 	GameArg.DbgGlReadPixelsOk 	= get_int_arg("-gl_readpixels_ok", 1);
 	GameArg.DbgGlGetTexLevelParamOk = get_int_arg("-gl_gettexlevelparam_ok", 1);
+	GameArg.DbgGlCompat 		= FindArg("-glcompat");
+	GameArg.DbgGlDebug 		= FindArg("-gldebug");
+	GameArg.DbgCheatMenu 		= FindArg("-cheatmenu");
+	GameArg.GfxNoHdr 		= FindArg("-nohdr");
+	GameArg.GfxNoPpl 		= FindArg("-noppl");
+	GameArg.GfxBloom 		= get_int_arg("-bloom", 100);
+	if (GameArg.GfxBloom < 0) GameArg.GfxBloom = 0;
+	if (GameArg.GfxBloom > 400) GameArg.GfxBloom = 400;
+	GameArg.GfxNoBump 		= FindArg("-nobump");
+	GameArg.GfxNoFxaa 		= FindArg("-nofxaa");
+	GameArg.GfxNoLinear 		= FindArg("-nolinear");
+	GameArg.GfxGrade 		= get_int_arg("-grade", 40);
+	if (GameArg.GfxGrade < 0) GameArg.GfxGrade = 0;
+	if (GameArg.GfxGrade > 100) GameArg.GfxGrade = 100;
+	GameArg.GfxSpec 		= get_int_arg("-spec", 100);
+	if (GameArg.GfxSpec < 0) GameArg.GfxSpec = 0;
+	if (GameArg.GfxSpec > 300) GameArg.GfxSpec = 300;
+	GameArg.GfxNoSoft 		= FindArg("-nosoft");
+	GameArg.GfxSoftFade 		= get_int_arg("-softfade", 0);
+	if (GameArg.GfxSoftFade < 0) GameArg.GfxSoftFade = 0;
+	if (GameArg.GfxSoftFade > 200) GameArg.GfxSoftFade = 200;
+	GameArg.GfxShotLight 		= get_int_arg("-shotlight", 102);
+	if (GameArg.GfxShotLight < 0) GameArg.GfxShotLight = 0;
+	if (GameArg.GfxShotLight > 400) GameArg.GfxShotLight = 400;
+	GameArg.GfxLampGlow 		= get_int_arg("-lampglow", 40);
+	if (GameArg.GfxLampGlow < 0) GameArg.GfxLampGlow = 0;
+	if (GameArg.GfxLampGlow > 200) GameArg.GfxLampGlow = 200;
+	GameArg.GfxOffBlast 		= get_int_arg("-offblast", 300);
+	if (GameArg.GfxOffBlast < 20) GameArg.GfxOffBlast = 20;
+	if (GameArg.GfxOffBlast > 500) GameArg.GfxOffBlast = 500;
+	GameArg.GfxOffReach 		= get_int_arg("-offreach", 160);
+	if (GameArg.GfxOffReach < 20) GameArg.GfxOffReach = 20;
+	if (GameArg.GfxOffReach > 1000) GameArg.GfxOffReach = 1000;
+	GameArg.GfxNoBlastSmoke 	= FindArg("-noblastsmoke");
+	GameArg.GfxBountyGlow 		= get_int_arg("-bountyglow", 35);
+	if (GameArg.GfxBountyGlow < 0) GameArg.GfxBountyGlow = 0;
+	if (GameArg.GfxBountyGlow > 100) GameArg.GfxBountyGlow = 100;
+	GameArg.GfxShipRadius 		= get_int_arg("-shipradius", 200);
+	if (GameArg.GfxShipRadius < 10) GameArg.GfxShipRadius = 10;
+	if (GameArg.GfxShipRadius > 400) GameArg.GfxShipRadius = 400;
+	GameArg.GfxOffLight 		= get_int_arg("-offlight", 130);
+	if (GameArg.GfxOffLight < 0) GameArg.GfxOffLight = 0;
+	if (GameArg.GfxOffLight > 400) GameArg.GfxOffLight = 400;
+	GameArg.GfxEnhLight 		= get_int_arg("-enhlight", 85);
+	if (GameArg.GfxEnhLight < 0) GameArg.GfxEnhLight = 0;
+	if (GameArg.GfxEnhLight > 400) GameArg.GfxEnhLight = 400;
+	GameArg.GfxEnhShot 		= get_int_arg("-enhshot", 70);
+	if (GameArg.GfxEnhShot < 0) GameArg.GfxEnhShot = 0;
+	if (GameArg.GfxEnhShot > 300) GameArg.GfxEnhShot = 300;
+	GameArg.GfxLaserCore 		= get_int_arg("-lasercore", 100);
+	if (GameArg.GfxLaserCore < 0) GameArg.GfxLaserCore = 0;
+	if (GameArg.GfxLaserCore > 300) GameArg.GfxLaserCore = 300;
+	GameArg.GfxVRLights 		= get_int_arg("-vrlights", 40);
+	if (GameArg.GfxVRLights < 1) GameArg.GfxVRLights = 1;
+	if (GameArg.GfxVRLights > 64) GameArg.GfxVRLights = 64; // OGL_FX_MAX_LIGHTS
+	GameArg.GfxVRGlow 		= get_int_arg("-vrglow", 130);
+	if (GameArg.GfxVRGlow < 0) GameArg.GfxVRGlow = 0;
+	if (GameArg.GfxVRGlow > 300) GameArg.GfxVRGlow = 300;
+	GameArg.GfxHeadlight 		= get_int_arg("-headlight", 100);
+	if (GameArg.GfxHeadlight < 0) GameArg.GfxHeadlight = 0;
+	if (GameArg.GfxHeadlight > 200) GameArg.GfxHeadlight = 200;
+	GameArg.GfxLavaGlow 		= get_int_arg("-lavaglow", 35);
+	if (GameArg.GfxLavaGlow < 0) GameArg.GfxLavaGlow = 0;
+	if (GameArg.GfxLavaGlow > 200) GameArg.GfxLavaGlow = 200;
+	GameArg.GfxShotRadius 		= get_int_arg("-shotradius", 35);
+	if (GameArg.GfxShotRadius < 0) GameArg.GfxShotRadius = 0;
+	if (GameArg.GfxShotRadius > 400) GameArg.GfxShotRadius = 400;
+	GameArg.GfxShipLight 		= get_int_arg("-shiplight", 40);
+	if (GameArg.GfxShipLight < 0) GameArg.GfxShipLight = 0;
+	if (GameArg.GfxShipLight > 100) GameArg.GfxShipLight = 100;
+	GameArg.GfxAreaLight 		= get_int_arg("-arealight", 115);
+	if (GameArg.GfxAreaLight < 50) GameArg.GfxAreaLight = 50;
+	if (GameArg.GfxAreaLight > 200) GameArg.GfxAreaLight = 200;
 #else
 	GameArg.DbgSdlHWSurface = FindArg("-hwsurface");
 	GameArg.DbgSdlASyncBlit = FindArg("-asyncblit");

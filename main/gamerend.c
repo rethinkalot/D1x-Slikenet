@@ -51,9 +51,13 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "mission.h"
 #include "gameseq.h"
 #include "args.h"
+#include "cockpit3d.h"
+#include "vr.h"
 
 #ifdef OGL
 #include "ogl_init.h"
+#include "weapon.h"
+#include "piggy.h"
 #endif
 
 int netplayerinfo_on=0;
@@ -156,7 +160,7 @@ int hud_stack_y(void)
 	// overlap the status bar or message text. In single-player FULL SCREEN
 	// there is no netgame HUD stack at all, so one extra line of clearance is
 	// kept to stop the readout crowding the bottom of the screen.
-	if (PlayerCfg.CurrentCockpitMode == CM_FULL_SCREEN) {
+	if (CM_IS_FULLSCREEN_HUD(PlayerCfg.CurrentCockpitMode)) {
 		if ((Game_mode & GM_MULTI) || (Newdemo_state == ND_STATE_PLAYBACK && Newdemo_game_mode & GM_MULTI))
 			y -= LINE_SPACING * 15;
 		else
@@ -256,7 +260,7 @@ void show_framerate()
 		{
 			if (!demo_rate)
 				demo_rate = Newdemo_recorded_fps;
-			snprintf(buf, sizeof(buf), "DEMO: %i", demo_rate);
+			snprintf(buf, sizeof(buf), "%s: %i", Newdemo_is_obs_demo ? "OBS" : "DEMO", demo_rate);
 			gr_get_string_size(buf, &sw, &sh, &aw);
 			x = SWIDTH - FSPACX(4) - sw;
 			gr_printf(x, y + LINE_SPACING, "%s", buf);
@@ -630,7 +634,8 @@ void game_render_frame_mono(int flip)
 {
 	gr_set_current_canvas(&Screen_3d_window);
 	
-	render_frame(0);
+	if (!VR_eyes_rendered && !cockpit3d_render_cloaked_view())	// -OpenVR: the eyes drew the world; the panel only gets the HUD
+		render_frame(0);
 
 	update_cockpits();
 
@@ -640,7 +645,8 @@ void game_render_frame_mono(int flip)
 	if (is_observer() && !can_draw_observer_cockpit()) {
 		// Do not render gauges.
 	} else {
-		if (PlayerCfg.CurrentCockpitMode==CM_FULL_COCKPIT || PlayerCfg.CurrentCockpitMode==CM_STATUS_BAR)
+		if (PlayerCfg.CurrentCockpitMode==CM_FULL_COCKPIT || PlayerCfg.CurrentCockpitMode==CM_STATUS_BAR ||
+		    PlayerCfg.CurrentCockpitMode==CM_MODEL_3D)   // 3D cockpit: gauges go onto its screens
 			render_gauges();
 	}
 
@@ -664,12 +670,21 @@ void toggle_cockpit()
 	if (Rear_view || Player_is_dead)
 		return;
 
+	// -OpenVR: no 2D cockpit in the headset. F3 swaps between the 3D cockpit
+	// and the full screen HUD only (see init_cockpit).
+	if (vrsys_active())
+		new_mode = (PlayerCfg.CurrentCockpitMode == CM_MODEL_3D || !cockpit3d_available()) ? CM_FULL_SCREEN : CM_MODEL_3D;
+	else
 	switch (PlayerCfg.PreferredCockpitMode)
 	{
 		case CM_FULL_COCKPIT:
 			new_mode = CM_STATUS_BAR;
 			break;
 		case CM_STATUS_BAR:
+			// F3 order: cockpit -> status bar -> 3D cockpit -> full screen
+			new_mode = cockpit3d_available() ? CM_MODEL_3D : CM_FULL_SCREEN;
+			break;
+		case CM_MODEL_3D:
 			new_mode = CM_FULL_SCREEN;
 			break;
 		case CM_FULL_SCREEN:
@@ -686,12 +701,60 @@ void toggle_cockpit()
 	write_player_file();
 }
 
+// RETHINK's "b" art is for the HUD bitmaps only (gauges, cockpit/status bar, weapon pictures). Level textures with a
+// b name of their own (ceil024b, misc065b, blown06b, rbot051b...) are different art and must keep their plain names.
+int hud_bitmap_takes_b(grs_bitmap *bm)
+{
+	int i, idx;
+	if (bm < GameBitmaps || bm >= GameBitmaps + MAX_BITMAP_FILES)
+		return 0;
+	idx = (int)(bm - GameBitmaps);
+	if (!idx)
+		return 0;
+	for (i = 0; i < MAX_GAUGE_BMS; i++)
+		if (Gauges[i].index == idx)
+			return 1;
+	for (i = 0; i < N_COCKPIT_BITMAPS; i++)
+		if (cockpit_bitmap[i].index == idx)
+			return 1;
+	for (i = 0; i < N_weapon_types; i++)
+		if (Weapon_info[i].picture.index == idx)
+			return 1;
+	return 0;
+}
+
 int last_drawn_cockpit = -1;
 extern void ogl_loadbmtexture(grs_bitmap *bm, int filter_blueship_wing);
 
 // This actually renders the new cockpit onto the screen.
+#ifdef OGL
+// 2D cockpit views use the "b" HUD art, everything else (DMAX's 3D cockpit) the plain art: on a switch, drop the
+// HUD bitmaps' textures so they reload from the other set (ogl.c ogl_hud_variant_b).
+extern int ogl_hud_variant_b;
+static void set_hud_variant(int use_b)
+{
+	int i;
+	if (use_b == ogl_hud_variant_b)
+		return;
+	ogl_hud_variant_b = use_b;
+	for (i = 0; i < MAX_GAUGE_BMS; i++)
+		if (Gauges[i].index)
+			ogl_freebmtexture(&GameBitmaps[Gauges[i].index]);
+	for (i = 0; i < N_COCKPIT_BITMAPS; i++)
+		if (cockpit_bitmap[i].index)
+			ogl_freebmtexture(&GameBitmaps[cockpit_bitmap[i].index]);
+	for (i = 0; i < N_weapon_types; i++)
+		if (Weapon_info[i].picture.index)
+			ogl_freebmtexture(&GameBitmaps[Weapon_info[i].picture.index]);
+}
+#endif
+
 void update_cockpits()
 {
+#ifdef OGL
+	set_hud_variant(PlayerCfg.CurrentCockpitMode == CM_FULL_COCKPIT || PlayerCfg.CurrentCockpitMode == CM_REAR_VIEW ||
+	                PlayerCfg.CurrentCockpitMode == CM_STATUS_BAR);
+#endif
 	if (is_observer() && !can_draw_observer_cockpit()) {
 		// Do not draw cockpit.
 	} else {
@@ -733,6 +796,10 @@ void update_cockpits()
 			case CM_LETTERBOX:
 				gr_set_current_canvas(NULL);
 				break;
+
+			case CM_MODEL_3D:
+				// Drawn as part of the 3D scene, see render_frame()
+				break;
 		}
 	}
 
@@ -747,7 +814,7 @@ void update_cockpits()
 		return;
 	}
 
-	if (PlayerCfg.CurrentCockpitMode==CM_FULL_COCKPIT || PlayerCfg.CurrentCockpitMode==CM_STATUS_BAR)
+	if (PlayerCfg.CurrentCockpitMode==CM_FULL_COCKPIT || PlayerCfg.CurrentCockpitMode==CM_STATUS_BAR || PlayerCfg.CurrentCockpitMode==CM_MODEL_3D)
 		init_gauges();
 }
 
@@ -755,6 +822,7 @@ void game_render_frame()
 {
 	set_screen_mode( SCREEN_GAME );
 	play_homing_warning();
+	vr_render_eyes();	// -OpenVR: both headset eyes first, then the desktop view as usual
 	game_render_frame_mono(GameArg.DbgUseDoubleBuffer);
 }
 

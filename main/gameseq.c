@@ -58,6 +58,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "palette.h"
 #include "morph.h"
 #include "lighting.h"
+#include "shieldfx.h"
 #include "newdemo.h"
 #include "titles.h"
 #include "collide.h"
@@ -812,6 +813,10 @@ void create_player_appearance_effect(object *player_obj)
     else
         pos = player_obj->pos;
 
+    // Enhanced Lighting Effects: a flare of light, and the shield bubble forming round the ship
+    spawn_light_pulse(&pos);
+    shieldfx_player_spawned(player_obj);
+
     effect_obj = object_create_explosion(player_obj->segnum, &pos, player_obj->size, VCLIP_PLAYER_APPEARANCE );
 
     if (effect_obj) {
@@ -1256,7 +1261,7 @@ int AdvanceLevel(int secret_flag)
     if (Current_level_num == Last_level) {		//player has finished the game!
 
         if ((Newdemo_state == ND_STATE_RECORDING) || (Newdemo_state == ND_STATE_PAUSED))
-            newdemo_stop_recording(0);
+			newdemo_stop_recording(0, 1);
 
         do_end_briefing_screens(Ending_text_filename);
 

@@ -2,7 +2,7 @@ name: Zip notify
 on:
   push:
     branches: [D1-SlikeNet-WorkBranch]
-    paths: ['download/D1x-Redux-SLikeNet.zip', 'download/D1x-Models-Textures.zip']
+    paths: ['download/D1x-Redux-GL-SLikeNet1.2.zip', 'download/D1x-Models-Textures.zip']
 jobs:
   notify:
     runs-on: ubuntu-latest
@@ -12,7 +12,7 @@ jobs:
           fetch-depth: 0
       - env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          ZIP_URL: https://github.com/${{ github.repository }}/raw/${{ github.ref_name }}/download/D1x-Redux-SLikeNet.zip
+          ZIP_URL: https://github.com/${{ github.repository }}/raw/${{ github.ref_name }}/download/D1x-Redux-GL-SLikeNet1.2.zip
           MODELS_URL: https://github.com/${{ github.repository }}/raw/${{ github.ref_name }}/download/D1x-Models-Textures.zip
         run: |
           # The D1x release post (F7 pushes D1, then D2; each game posts its own): .github/zip-notes.py

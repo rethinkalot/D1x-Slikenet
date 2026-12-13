@@ -40,6 +40,8 @@ extern void digi_close();
 // Volume is max at F1_0.
 extern void digi_play_sample( int sndnum, fix max_volume );
 extern void digi_play_sample_once( int sndnum, fix max_volume );
+extern void digi_play_sample_ship( int soundnum, fix max_volume ); // digi_play_sample_at, at the player's own ship
+extern void digi_play_sample_at( int soundnum, fix max_volume, short segnum, vms_vector *pos ); // played flat as always, but a dem2 records it by place so it follows the watched ship
 extern int digi_link_sound_to_object( int soundnum, short objnum, int forever, fix max_volume );
 extern int digi_link_sound_to_pos( int soundnum, short segnum, short sidenum, vms_vector * pos, int forever, fix max_volume );
 // Same as above, but you pass the max distance sound can be heard.  The old way uses f1_0*256 for max_distance.
@@ -47,6 +49,7 @@ extern int digi_link_sound_to_object2( int soundnum, short objnum, int forever, 
 extern int digi_link_sound_to_pos2( int soundnum, short segnum, short sidenum, vms_vector * pos, int forever, fix max_volume, fix max_distance );
 
 extern void digi_play_sample_3d( int soundno, int angle, int volume, int no_dups ); // Volume from 0-0x7fff
+extern void digi_play_sound_at( int org_soundnum, short segnum, vms_vector *pos, fix max_volume, fix max_distance ); // a one-shot sound at a place, heard from the viewer
 
 extern void digi_init_sounds();
 extern void digi_sync_sounds();

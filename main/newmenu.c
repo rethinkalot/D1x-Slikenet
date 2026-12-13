@@ -267,14 +267,11 @@ static void nm_background_texture(int i)
 #endif
 
 // Draws the frame background for menus
-void nm_draw_background_at(int x1, int y1, int x2, int y2, const char *file, int line)
+void nm_draw_background(int x1, int y1, int x2, int y2)
 {
 	int w,h,sx,sy,sw,sh,b;
 	float BGScaleX,BGScaleY;
 	grs_bitmap *bg;
-	// Temporary box-size log: each box is logged once per screen size, so menus that redraw
-	// every frame don't flood the log
-	static int seen[64][4], nseen = 0, seen_sw = 0, seen_sh = 0;
 	grs_canvas *tmp,*old;
 
 	nm_bg_load(0); // always loaded: the fallback, and its size sets the edge shading as before
@@ -309,30 +306,6 @@ void nm_draw_background_at(int x1, int y1, int x2, int y2, const char *file, int
 	sh = bg->bm_h;
 	sx = 0;
 	sy = 0;
-	{
-		int i;
-		const char *f = strrchr(file, '/') ? strrchr(file, '/') + 1 : (strrchr(file, '\\') ? strrchr(file, '\\') + 1 : file);
-		if (seen_sw != SWIDTH || seen_sh != SHEIGHT)
-		{
-			nseen = 0;
-			seen_sw = SWIDTH;
-			seen_sh = SHEIGHT;
-		}
-		for (i = 0; i < nseen; i++)
-			if (seen[i][0] == x1 && seen[i][1] == y1 && seen[i][2] == x2 && seen[i][3] == y2)
-				break;
-		if (i == nseen)
-		{
-			if (nseen < 64)
-			{
-				seen[nseen][0] = x1; seen[nseen][1] = y1; seen[nseen][2] = x2; seen[nseen][3] = y2;
-				nseen++;
-			}
-			con_printf(CON_NORMAL, "Menu box %dx%d (%.2f:1) at %d,%d on %dx%d screen [%s:%d]: %s %dx%d %s, shows %dx%d from %d,%d\n",
-				w, h, h > 0 ? (float)w / h : 0.0f, x1, y1, SWIDTH, SHEIGHT, f, line,
-				nm_bg_name[b], bg->bm_w, bg->bm_h, nm_bg_rgb[b] ? "24-bit" : "8-bit", sw, sh, sx, sy);
-		}
-	}
 	if (nm_bg_sub[b] &&(nm_bg_sub[b]->bm_x != sx || nm_bg_sub[b]->bm_y != sy ||
 		nm_bg_sub[b]->bm_w != sw || nm_bg_sub[b]->bm_h != sh))
 	{
