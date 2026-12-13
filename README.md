@@ -252,6 +252,12 @@ The mouse is read the same way as in D1x-Redux, so aiming and turning feel exact
 Unticking Enhanced Lighting Effects in the Graphics menu now saves, so it stays off the next time you open the game. In multiplayer the host's Enhanced Lighting switch still decides for everyone.
 - **One Screenshot Per Print Screen**
 Pressing Print Screen takes one screenshot, even when Windows (the Snipping Tool) swallows the key release, which used to make it repeat on and on.
+- **No Crash On Proximity Bomb Pickup**
+Picking up proximity bombs while another weapon is selected no longer crashes the game while a demo is recording.
+- **Demo Sound Follows The Ship You Watch**
+In a recorded demo, sounds now come from the ship you are watching, not from the player who recorded it. Shots, hits, pickups, refuelling and the homing beep all move with the view when you switch players. Demos recorded before this keep their old sound.
+- **Glows And Sparks Not Cut By Doors**
+Hit glows and sparks near a door frame, grate or fan are no longer sliced off with a straight edge, and shots in front of a door are no longer painted over by it.
 
 ## For testers
 
