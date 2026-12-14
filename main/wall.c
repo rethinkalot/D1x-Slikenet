@@ -223,7 +223,8 @@ void wall_set_tmap_num(segment *seg,int side,segment *csegp,int cside,int anim_n
 	wclip *anim = &WallAnims[anim_num];
 	int tmap = anim->frames[frame_num];
 
-	if ( Newdemo_state==ND_STATE_PLAYBACK ) return;
+	// a dem2 records no door textures: its door state drives the animation, so the frames are set here
+	if ( Newdemo_state==ND_STATE_PLAYBACK && !newdemo_is_dem2_playback() ) return;
 
 	if (anim->flags & WCF_TMAP1)	{
 		if (tmap != seg->sides[side].tmap_num || tmap != csegp->sides[cside].tmap_num)

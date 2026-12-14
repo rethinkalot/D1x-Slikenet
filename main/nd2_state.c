@@ -1315,6 +1315,12 @@ int nd2_state_decode_current(const void *data, size_t size, uint64_t *tick)
 		}
 	}
 	for (i = 0; i != MAX_PLAYERS; ++i) if (!get_player(&r, &Players[i], NULL)) return 0;
+	{	// the player cards read this order; a dem2 never set it, so it kept whatever the last game left (two cards for one player)
+		extern int sorted_kills[];
+		extern void multi_sort_kill_list(void);
+		for (i = 0; i != MAX_PLAYERS; ++i) sorted_kills[i] = i;
+		multi_sort_kill_list();
+	}
 	while (r.offset < r.size) {
 		nd2_state_reader section;
 		if (!get_u16(&r, &section_tag) || !get_u32(&r, &section_size) ||
