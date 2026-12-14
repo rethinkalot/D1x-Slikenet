@@ -24,6 +24,8 @@
 #include "kconfig.h"
 #include "gameseg.h"
 #include "digi.h"
+#include "polyobj.h"
+#include "bm.h"
 #include "newdemo2.h"
 #include "nd2_state.h"
 #include "args.h"
@@ -1061,6 +1063,24 @@ static unsigned short nd2_u16_at(const unsigned char *p)
 	return (unsigned short)p[0] | ((unsigned short)p[1] << 8);
 }
 
+/* The ship colours of a multiplayer game are bitmaps that the game fills in as a ship joins (multi_reset_object_texture); a
+ * dem2 creates its ships from records, so nothing filled them and a ship drew with whatever the last game left there
+ * (none in a fresh run: flat blue). Same as the v1 demo playback does for each player object it creates. */
+void nd2_player_ship_textures(object *obj)
+{
+	int a, i, n;
+	if (obj->type != OBJ_PLAYER || obj->render_type != RT_POLYOBJ) return;
+	a = obj->rtype.pobj_info.alt_textures;
+	if (a < 1 || a > 7 || obj->rtype.pobj_info.model_num < 0 || obj->rtype.pobj_info.model_num >= N_polygon_models) return; /* 8 is a custom colour pair: not rebuilt here */
+	a--;
+	n = Polygon_models[obj->rtype.pobj_info.model_num].n_textures;
+	if (n > N_PLAYER_SHIP_TEXTURES) n = N_PLAYER_SHIP_TEXTURES;
+	for (i = 0; i < n; i++)
+		multi_player_textures[a][i] = ObjBitmaps[ObjBitmapPtrs[Polygon_models[obj->rtype.pobj_info.model_num].first_texture + i]];
+	multi_player_textures[a][4] = ObjBitmaps[ObjBitmapPtrs[First_multi_bitmap_num + a * 2]];
+	multi_player_textures[a][5] = ObjBitmaps[ObjBitmapPtrs[First_multi_bitmap_num + a * 2 + 1]];
+}
+
 static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigned length)
 {
 	object decoded_object;
@@ -1106,6 +1126,7 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		decoded_object.prev = Objects[slot].prev;
 		decoded_object.next = Objects[slot].next;
 		Objects[slot] = decoded_object;
+		nd2_player_ship_textures(&Objects[slot]);
 		if ((int)slot > Highest_object_index) Highest_object_index = (int)slot;
 		return 1;
 	}

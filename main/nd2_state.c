@@ -1312,6 +1312,7 @@ int nd2_state_decode_current(const void *data, size_t size, uint64_t *tick)
 			new_obj.prev = Objects[i].prev;
 			new_obj.next = Objects[i].next;
 			Objects[i] = new_obj;
+			{ extern void nd2_player_ship_textures(object *); nd2_player_ship_textures(&Objects[i]); }
 		}
 	}
 	for (i = 0; i != MAX_PLAYERS; ++i) if (!get_player(&r, &Players[i], NULL)) return 0;
