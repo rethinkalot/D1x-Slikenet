@@ -260,6 +260,10 @@ In a recorded demo, sounds now come from the ship you are watching, not from the
 Hit glows and sparks near a door frame, grate or fan are no longer sliced off with a straight edge, and shots in front of a door are no longer painted over by it.
 - **Demos No Longer Freeze When A Player Dies**
 A demo that reached a player's death could freeze, or crash the game, at that moment. It now plays on through the death.
+- **Doors Open On Screen In Demos**
+In a recorded demo, doors now open and close on screen. Before, the door sound played but the door stayed drawn shut.
+- **Right Names On Demo Player Cards**
+The player cards at the top of a watched demo show each player's own name. Some demos showed the same name on every card.
 
 ## For testers
 
