@@ -258,6 +258,8 @@ Picking up proximity bombs while another weapon is selected no longer crashes th
 In a recorded demo, sounds now come from the ship you are watching, not from the player who recorded it. Shots, hits, pickups, refuelling and the homing beep all move with the view when you switch players. Demos recorded before this keep their old sound.
 - **Glows And Sparks Not Cut By Doors**
 Hit glows and sparks near a door frame, grate or fan are no longer sliced off with a straight edge, and shots in front of a door are no longer painted over by it.
+- **Demos No Longer Freeze When A Player Dies**
+A demo that reached a player's death could freeze, or crash the game, at that moment. It now plays on through the death.
 
 ## For testers
 
