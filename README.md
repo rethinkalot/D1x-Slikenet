@@ -264,6 +264,8 @@ A demo that reached a player's death could freeze, or crash the game, at that mo
 In a recorded demo, doors now open and close on screen. Before, the door sound played but the door stayed drawn shut.
 - **Right Names On Demo Player Cards**
 The player cards at the top of a watched demo show each player's own name. Some demos showed the same name on every card.
+- **Every Ship Textured In Demos**
+In a recorded demo, every player's ship now shows its own colors and textures. Before, one ship could be drawn flat blue.
 
 ## For testers
 
