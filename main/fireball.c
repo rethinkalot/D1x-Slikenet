@@ -66,6 +66,10 @@ object *object_create_explosion_sub(object *objp, short segnum, vms_vector * pos
 	object *obj;
 	int obj_type = objp ? objp->type : OBJ_WALL;
 
+	// a dem2 observer's camera is not in Objects[], so a parent worked out from its address is a wild index
+	if (parent < -1 || parent > Highest_object_index)
+		parent = -1;
+
 	// workaround for missing type checks in original code
 	if (obj_type != OBJ_WEAPON && obj_type != OBJ_PLAYER)
 		objp = NULL;

@@ -1601,6 +1601,10 @@ void dead_player_frame(void)
     static fix	time_dead = 0;
     vms_vector	fvec;
 
+    // a dem2 holds the recorded state of the death (its camera, explosions, objects): making a camera object here takes a slot the demo later writes into
+    if (newdemo_is_dem2_playback())
+        return;
+
     int turn_camera = 1;
     #ifdef NETWORK
         if((Game_mode & GM_NETWORK) && (Netgame.SpawnStyle == SPAWN_STYLE_PREVIEW) && Player_exploded) {
@@ -1759,7 +1763,7 @@ void start_player_death_sequence(object *player)
     int	objnum;
 
     Assert(player == ConsoleObject);
-    if ((Player_is_dead != 0) || (Dead_player_camera != NULL))
+    if ((Player_is_dead != 0) || (Dead_player_camera != NULL) || newdemo_is_dem2_playback())
         return;
 
     //Assert(Player_is_dead == 0);

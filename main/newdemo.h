@@ -44,6 +44,7 @@ extern int Newdemo_is_autorecord;
 extern int NewdemoFrameCount;
 
 extern int Newdemo_vcr_state;
+int newdemo_is_dem2_playback(void); // a dem2 plays back recorded state: the game's own death sequence must not run on top of it
 extern int Newdemo_game_mode;
 extern sbyte Newdemo_do_interpolate;
 extern int Newdemo_show_percentage;

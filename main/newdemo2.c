@@ -1250,7 +1250,10 @@ static int nd2_consume_tick(void)
 		if (!nd2_next_varint(&offset, &type) || !nd2_next_varint(&offset, &length) ||
 			length > nd2_play_chunk_size - offset) return 0;
 		if (type == ND2_RECORD_TICK) break;
-		if (type == ND2_RECORD_KEYFRAME || !nd2_apply_record(type, nd2_play_chunk + offset, length)) return 0;
+		if (type == ND2_RECORD_KEYFRAME || !nd2_apply_record(type, nd2_play_chunk + offset, length)) {
+			con_printf(CON_URGENT, "dem2 playback stopped: record type %u length %u (before a tick) was refused, tick %llu\n", type, length, nd2_tick);
+			return 0;
+		}
 		offset += length;
 		(void)at;
 	}
@@ -1267,8 +1270,11 @@ static int nd2_consume_tick(void)
 	while (count--) {
 		unsigned record_type, record_length;
 		if (!nd2_next_varint(&offset, &record_type) || !nd2_next_varint(&offset, &record_length) ||
-			record_length > nd2_play_chunk_size - offset ||
-			!nd2_apply_record(record_type, nd2_play_chunk + offset, record_length)) return 0;
+			record_length > nd2_play_chunk_size - offset) return 0;
+		if (!nd2_apply_record(record_type, nd2_play_chunk + offset, record_length)) {
+			con_printf(CON_URGENT, "dem2 playback stopped: record type %u length %u was refused, tick %llu\n", record_type, record_length, nd2_tick);
+			return 0;
+		}
 		offset += record_length;
 	}
 	nd2_play_offset = offset;
