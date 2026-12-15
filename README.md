@@ -89,6 +89,8 @@ Demos were reworked: they are recorded and played at your own frame rate with th
 Prox bombs picked up or dropped while another secondary is selected now show in playback, rewind included. Older demos still play.
 - **New Demo Player (Arne's dem2)**
 Effects and sound play back with the demo, and you can switch views, fly free, use a chase cam and see the ghost status bar. Your own demo binds work, FOV stops at 110, and a demo holds at its end instead of closing. Several playback crashes are fixed.
+- **Pickup Lines Left Out Of Demos**
+New demos no longer save weapon pickup and weapon select messages, so another ship's view stops showing the recorder's pickups. Older demos still show them.
 
 ## HUD and options
 
@@ -131,6 +133,10 @@ Briefings now sound like D2's: a beep while the text types, and D2's hum under t
 Explosions now throw sparks, embers and smoke, and the air above lava shimmers with heat. It is your own Graphics menu setting (Enhanced Explosions, on by default), not a host option, so each player chooses for themselves. It needs the OpenGL renderer.
 - **Vivid Laser 3**
 The stock laser 3 bolt is a pale blue that washed out to white. It is now drawn in a clear blue. This is only how the shot looks on your screen, so it is not a host option, and weapon_fx.cfg has a new optional "vivid" value if you want to tune it.
+- **Chase Camera Cheat**
+Type byebyemonkey in single player for a chase camera 15 units behind your ship. Rear view puts it in front looking back, and F3 still cycles cockpit, status bar and full screen HUD. It switches off while you are dead, in the end sequence and while recording a demo.
+- **Engine Glow**
+Ships show two red-orange glows at their thrusters, placed from the ship model. They brighten with speed and trail out behind the nozzle when seen from the side.
 
 ## OpenGL
 
@@ -165,6 +171,8 @@ Space ticks the boxes as before. Enter on a ticked box applies the window mode s
 The FOV slider (90-120) is client side. In single player and co-op it goes all the way to 120. In every other multiplayer mode it stops at 110, so nobody sees much wider than the rest. Opening the menu in a multiplayer game does not change your saved FOV, so your wider single-player setting comes back afterwards.
 - **Enhanced Lighting Off Keeps A Grey Light**
 With Enhanced Lighting Effects unticked, shots and explosions still light the walls with the game's own grey light, with just a faint tint of their colour: light blue lasers, orange-yellow vulcan and explosions, bluish spreadfire and homers, green smart missiles and a yellow flare. Bloom and the other extra effects are off. The host's Enhanced Lighting Effects switch is a permission: when the host turns it off, everyone gets this grey light, and when it is on, each player's own setting decides. Outside a netgame you keep your own setting.
+- **Bright Ships In Single Player**
+Your own ship is always drawn bright, as Bright Player Ships does in a netgame. You see it with the chase camera.
 
 ## Menu Options
 
@@ -187,6 +195,10 @@ Five new stone pictures, one per box shape: scoresb-tall (648x720), scoresb-squa
 The Gauss weapon picture for the HUD and cockpit is gauge21b.png in XTEXTURES.DXA.
 - **New Pyro Model in ZMODEL2.DXA**
 The Pyro ship has a new model, in the new ZMODEL2.DXA.
+- **Fresh Texture Packs**
+XTEXTURES is rebuilt from the loose XTexturesD1 folder. XMODEL has darker engine fans, and the second pyro ship is now XGxMODEL.
+- **Muzzle Flash Fade**
+The red muzzle flash textures fade smoothly now instead of showing hard red blobs or a black outline over ships.
 
 ## BugFixes
 
@@ -266,6 +278,8 @@ In a recorded demo, doors now open and close on screen. Before, the door sound p
 The player cards at the top of a watched demo show each player's own name. Some demos showed the same name on every card.
 - **Every Ship Textured In Demos**
 In a recorded demo, every player's ship now shows its own colors and textures. Before, one ship could be drawn flat blue.
+- **Print Screen Takes A Screenshot Again**
+Print Screen is no longer ignored. It takes the game's own screenshot once per press, as it originally did.
 
 ## For testers
 
