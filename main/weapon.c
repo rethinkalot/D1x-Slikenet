@@ -266,15 +266,15 @@ void select_weapon(int weapon_num, int secondary_flag, int print_message, int wa
                         Fusion_charge=0;
             //end edit - Victor Rachels
 #endif
-            if (wait_for_rearm) digi_play_sample_once( SOUND_GOOD_SELECTION_PRIMARY, F1_0 );
+            if (wait_for_rearm) digi_play_sample_ship( SOUND_GOOD_SELECTION_PRIMARY, F1_0 );
 
             if(weapon_num == VULCAN_INDEX && PlayerCfg.VulcanAmmoWarnings && Players[Player_num].primary_ammo[VULCAN_INDEX] != 0) {
                 if(Players[Player_num].primary_ammo[VULCAN_INDEX] < 500/12) {
                     HUD_init_message_literal(HM_MULTI, "Vulcan ammo critical!"); 
-                    digi_play_sample(SOUND_HUD_MESSAGE, F1_0);
+                    digi_play_sample_ship(SOUND_HUD_MESSAGE, F1_0);
                 } else if(Players[Player_num].primary_ammo[VULCAN_INDEX] < 1000/12) {
                     HUD_init_message_literal(HM_MULTI, "Vulcan ammo low."); 
-                    digi_play_sample(SOUND_HUD_MESSAGE, F1_0);
+                    digi_play_sample_ship(SOUND_HUD_MESSAGE, F1_0);
                 }
             }
 #ifdef NETWORK
@@ -288,14 +288,14 @@ void select_weapon(int weapon_num, int secondary_flag, int print_message, int wa
                 Next_laser_fire_time = 0;
             Global_laser_firing_count = 0;
         } else 	{
-            if (wait_for_rearm) digi_play_sample( SOUND_ALREADY_SELECTED, F1_0 );
+            if (wait_for_rearm) digi_play_sample_ship( SOUND_ALREADY_SELECTED, F1_0 );
         }
         Players[Player_num].primary_weapon = weapon_num;
         weapon_name = PRIMARY_WEAPON_NAMES(weapon_num);
     } else {
 
         if (Players[Player_num].secondary_weapon != weapon_num) {
-            if (wait_for_rearm) digi_play_sample_once( SOUND_GOOD_SELECTION_SECONDARY, F1_0 );
+            if (wait_for_rearm) digi_play_sample_ship( SOUND_GOOD_SELECTION_SECONDARY, F1_0 );
 #ifdef NETWORK
             if (Game_mode & GM_MULTI)	{
                 if (wait_for_rearm) multi_send_play_sound(SOUND_GOOD_SELECTION_PRIMARY, F1_0);
@@ -307,14 +307,14 @@ void select_weapon(int weapon_num, int secondary_flag, int print_message, int wa
                 Next_missile_fire_time = 0;
             Global_missile_firing_count = 0;
         } else	{
-            if (wait_for_rearm) digi_play_sample_once( SOUND_ALREADY_SELECTED, F1_0 );
+            if (wait_for_rearm) digi_play_sample_ship( SOUND_ALREADY_SELECTED, F1_0 );
         }
         Players[Player_num].secondary_weapon = weapon_num;
         weapon_name = SECONDARY_WEAPON_NAMES(weapon_num);
     }
 
     if (print_message)
-        HUD_init_message(HM_DEFAULT, "%s %s", weapon_name, TXT_SELECTED);
+        HUD_init_message(HM_DEFAULT|HM_REDUNDANT, "%s %s", weapon_name, TXT_SELECTED);
 
     if (Game_mode & GM_MULTI)
         multi_send_ship_status();
@@ -336,7 +336,7 @@ void do_weapon_select(int weapon_num, int secondary_flag)
         if (weapon_num >= NUM_SHAREWARE_WEAPONS) {
             weapon_name = secondary_flag?SECONDARY_WEAPON_NAMES(weapon_num):PRIMARY_WEAPON_NAMES(weapon_num);
             HUD_init_message(HM_DEFAULT, "%s %s!", weapon_name,TXT_NOT_IN_SHAREWARE);
-            digi_play_sample( SOUND_BAD_SELECTION, F1_0 );
+            digi_play_sample_ship( SOUND_BAD_SELECTION, F1_0 );
             return;
         }
 
@@ -347,21 +347,21 @@ void do_weapon_select(int weapon_num, int secondary_flag)
 
         weapon_name = PRIMARY_WEAPON_NAMES(weapon_num);
         if ((weapon_status & HAS_WEAPON_FLAG) == 0) {
-            HUD_init_message(HM_DEFAULT, "%s %s!", TXT_DONT_HAVE, weapon_name);
-            digi_play_sample( SOUND_BAD_SELECTION, F1_0 );
+            HUD_init_message(HM_DEFAULT|HM_REDUNDANT, "%s %s!", TXT_DONT_HAVE, weapon_name);
+            digi_play_sample_ship( SOUND_BAD_SELECTION, F1_0 );
             return;
         }
         else if ((weapon_status & HAS_AMMO_FLAG) == 0) {
-            HUD_init_message(HM_DEFAULT, "%s %s!", TXT_DONT_HAVE_AMMO, weapon_name);
-            digi_play_sample( SOUND_BAD_SELECTION, F1_0 );
+            HUD_init_message(HM_DEFAULT|HM_REDUNDANT, "%s %s!", TXT_DONT_HAVE_AMMO, weapon_name);
+            digi_play_sample_ship( SOUND_BAD_SELECTION, F1_0 );
             return;
         }
     }
     else {
         weapon_name = SECONDARY_WEAPON_NAMES(weapon_num);
         if (weapon_status != HAS_ALL) {
-            HUD_init_message(HM_DEFAULT, "%s %s%s",TXT_HAVE_NO, weapon_name, TXT_SX);
-            digi_play_sample( SOUND_BAD_SELECTION, F1_0 );
+            HUD_init_message(HM_DEFAULT|HM_REDUNDANT, "%s %s%s",TXT_HAVE_NO, weapon_name, TXT_SX);
+            digi_play_sample_ship( SOUND_BAD_SELECTION, F1_0 );
             return;
         }
     }

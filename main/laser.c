@@ -1214,7 +1214,7 @@ void do_laser_firing_player(void)
 
 				if(pre_ammo >= warning_increment*4 && post_ammo < warning_increment*4) {
 					HUD_init_message_literal(HM_MULTI, "Vulcan ammo warning."); 
-					digi_play_sample(SOUND_BAD_SELECTION, F1_0);
+					digi_play_sample_ship(SOUND_BAD_SELECTION, F1_0);
 				}
 
 				//if(pre_ammo > warning_increment*2 + bump && post_ammo <= warning_increment*2 + bump) {
@@ -1224,7 +1224,7 @@ void do_laser_firing_player(void)
 
 				if(pre_ammo >= warning_increment*2 && post_ammo < warning_increment*2) {
 					HUD_init_message_literal(HM_MULTI, "Vulcan ammo low."); 
-					digi_play_sample(SOUND_BAD_SELECTION, F1_0);
+					digi_play_sample_ship(SOUND_BAD_SELECTION, F1_0);
 				}		
 
 				//if(pre_ammo > warning_increment*1 + bump && post_ammo <= warning_increment*1 + bump) {
@@ -1234,7 +1234,7 @@ void do_laser_firing_player(void)
 
 				if(pre_ammo >= warning_increment*1 && post_ammo < warning_increment*1) {
 					HUD_init_message_literal(HM_MULTI, "Vulcan ammo critical!"); 
-					digi_play_sample(SOUND_BAD_SELECTION, F1_0);
+					digi_play_sample_ship(SOUND_BAD_SELECTION, F1_0);
 				}							
 			}
 
@@ -1245,19 +1245,19 @@ void do_laser_firing_player(void)
 			
 				if(pre_ammo >= warning_increment*4 && post_ammo < warning_increment*4) {
 					HUD_init_message_literal(HM_MULTI, "Energy warning."); 
-					digi_play_sample(SOUND_BAD_SELECTION, F1_0);
+					digi_play_sample_ship(SOUND_BAD_SELECTION, F1_0);
 				}
 
 
 				if(pre_ammo >= warning_increment*2 && post_ammo < warning_increment*2) {
 					HUD_init_message_literal(HM_MULTI, "Energy low."); 
-					digi_play_sample(SOUND_BAD_SELECTION, F1_0);
+					digi_play_sample_ship(SOUND_BAD_SELECTION, F1_0);
 				}		
 
 
 				if(pre_ammo >= warning_increment*1 && post_ammo < warning_increment*1) {
 					HUD_init_message_literal(HM_MULTI, "Energy critical!"); 
-					digi_play_sample(SOUND_BAD_SELECTION, F1_0);
+					digi_play_sample_ship(SOUND_BAD_SELECTION, F1_0);
 				}					
 			}
 

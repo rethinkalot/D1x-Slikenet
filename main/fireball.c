@@ -91,11 +91,24 @@ object *object_create_explosion_sub(object *objp, short segnum, vms_vector * pos
 		// vanishing)
 		// A weapon's muzzle flash makes no sparks (they read as a hit on somebody), except the Vulcan's.
 		if (vclip_type != VCLIP_PLAYER_APPEARANCE && vclip_type != VCLIP_MORPHING_ROBOT &&
-			vclip_type != VCLIP_POWERUP_DISAPPEARANCE && (!Explosion_muzzle || Explosion_muzzle - 1 == VULCAN_ID))
+			vclip_type != VCLIP_POWERUP_DISAPPEARANCE && !Explosion_muzzle) // a muzzle flash makes no sparks
 		{
 			float p[3], tint[3];
 			p[0] = f2fl(position->x); p[1] = f2fl(position->y); p[2] = f2fl(position->z);
-			ogl_particles_explosion(p, f2fl(size), vclip_type == VCLIP_PLAYER_HIT ? OGL_PT_IMPACT : 0, explosion_spark_tint(obj, tint) ? tint : NULL);
+			float spark_size = f2fl(size);
+			// a shot's hit sparks are one size per weapon family, whatever its picture's size: all lasers the same,
+			// all plasmas the same, the spreadfire's a quarter bigger
+			switch (Explosion_weapon)
+			{
+				case LASER_ID_L1: case LASER_ID_L2: case LASER_ID_L3: case LASER_ID_L4:
+				case PLASMA_ID:
+					spark_size = 2.6f;
+					break;
+				case SPREADFIRE_ID:
+					spark_size = 3.25f;
+					break;
+			}
+			ogl_particles_explosion(p, spark_size, vclip_type == VCLIP_PLAYER_HIT ? OGL_PT_IMPACT : 0, explosion_spark_tint(obj, tint) ? tint : NULL);
 		}
 	}
 #endif

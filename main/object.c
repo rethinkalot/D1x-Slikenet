@@ -40,6 +40,9 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "wall.h"
 #include "vclip.h"
 #include "polyobj.h"
+#include "ogl_particles.h"
+#include "xmodel.h"
+#include "endlevel.h"
 #include "fireball.h"
 #include "laser.h"
 #include "dxxerror.h"
@@ -384,9 +387,12 @@ static void draw_cloaked_object(object *obj,g3s_lrgb light,fix *glow,fix64 cloak
 // The observed ship gets the normal fade when "Transparent third person ship" is on, and any ship
 // closer than 15 units to the camera fades further, to almost invisible at 5 units, whatever the option.
 // Fade levels here: 0 is solid and a higher level is more transparent (alpha = 1 - level/33).
+object *spectate_watched(void);
 static int observer_ship_fade(object *obj)
 {
-    if (obj->type != OBJ_PLAYER || !is_observer())
+    int spectating = Spectating && Player_exploded && Viewer == Dead_player_camera;
+
+    if (obj->type != OBJ_PLAYER || !(is_observer() || spectating))
         return GR_FADE_OFF;
 
     int base = 0;
@@ -394,6 +400,9 @@ static int observer_ship_fade(object *obj)
 
     if (!PlayerCfg.ObsTransparentThirdPerson[get_observer_game_mode()]) {
         // normal fade is off, only the close-up fade below applies
+    } else if (spectating) {
+        if (spectate_watched() == obj)
+            base = CLOAKED_FADE_LEVEL * 2 / 3;
     } else if (Newdemo_state == ND_STATE_PLAYBACK) {
         // A demo doesn't store which player was observed, so treat the ship nearest the camera as the observed one.
         if (dist <= F1_0 * 32) {
@@ -477,9 +486,11 @@ void draw_polygon_object(object *obj)
     //	If option set for bright players in netgame, brighten them!
     //	In demo playback, always brighten ships and missiles for visibility.
 #ifdef NETWORK
-    if (Newdemo_state == ND_STATE_PLAYBACK || ((Newdemo_state == ND_STATE_PLAYBACK ? Newdemo_game_mode : Game_mode) & GM_MULTI))
+    if (Newdemo_state == ND_STATE_PLAYBACK || ((Newdemo_state == ND_STATE_PLAYBACK ? Newdemo_game_mode : Game_mode) & GM_MULTI)) {
         if (Newdemo_state == ND_STATE_PLAYBACK || Netgame.BrightPlayers)
             light.r = light.g = light.b = F1_0*2;
+    } else if (obj->type == OBJ_PLAYER) // single player: the ship (seen with the chase camera) is always bright too
+        light.r = light.g = light.b = F1_0*2;
 #endif
 
     imsave = Interpolation_method;
@@ -569,6 +580,47 @@ void draw_polygon_object(object *obj)
                        alt_textures);
             if (observer_fade != GR_FADE_OFF)
                 gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
+
+#ifdef OGL
+            // engine glow sprite: a soft orange glow at the rear of a player ship, only while it thrusts
+            // (own ship: real thrust; other ships: speed, as engine_glow_value above). Idle = 0.2, so that is level 0.
+            if (obj->type == OBJ_PLAYER && obj != Viewer && !(Players[obj->id].flags & PLAYER_FLAGS_CLOAKED)) {
+                // by speed (not thrust, which is all or nothing on a key and dips at full speed), eased so it neither
+                // snaps nor flickers: dark standing still, half lit at half speed, full from MAX_VELOCITY up
+                static float eased[MAX_PLAYERS];
+                float target = f2fl(fixdiv(vm_vec_mag_quick(&obj->mtype.phys_info.velocity), MAX_VELOCITY)), k = f2fl(FrameTime) * 8;
+                if (target > 1.0f) target = 1.0f;
+                if (k > 1.0f) k = 1.0f;
+                if (obj->id >= 0 && obj->id < MAX_PLAYERS)
+                    eased[obj->id] += (target - eased[obj->id]) * k;
+                float level = obj->id >= 0 && obj->id < MAX_PLAYERS ? eased[obj->id] : target;
+                if (level > 0.05f) {
+                    // two glows, one per thruster, at the back edge of the ship. The thruster spots come from the ship mesh
+                    // that is drawn (whichever pack gives it), so every ship model gets its own; the original model has
+                    // no mesh to read and uses its size box instead.
+                    vms_vector at;
+                    float p[3], ep[2][4], gsize = f2fl(obj->size) * 0.1f;
+                    float back[3] = { -f2fl(obj->orient.fvec.x), -f2fl(obj->orient.fvec.y), -f2fl(obj->orient.fvec.z) };
+                    int s, have = xmodel_engine_points(obj->rtype.pobj_info.model_num, ep);
+                    for (s = 0; s < 2; s++) {
+                        if (have) {
+                            // the glow is as wide as the opening, and sits half its radius inside it, so a quarter sticks out
+                            float hole = ep[s][3] > 0 ? ep[s][3] : gsize;
+                            gsize = hole * 0.8f;
+                            vm_vec_scale_add(&at, &obj->pos, &obj->orient.rvec, fl2f(ep[s][0]));
+                            vm_vec_scale_add2(&at, &obj->orient.uvec, fl2f(ep[s][1]));
+                            vm_vec_scale_add2(&at, &obj->orient.fvec, fl2f(ep[s][2] + hole * 0.5f));
+                        } else {
+                            vm_vec_scale_add(&at, &obj->pos, &obj->orient.fvec, Polygon_models[obj->rtype.pobj_info.model_num].mins.z);
+                            vm_vec_scale_add2(&at, &obj->orient.uvec, Polygon_models[obj->rtype.pobj_info.model_num].maxs.y / 2);
+                            vm_vec_scale_add2(&at, &obj->orient.rvec, (s ? -1 : 1) * (Polygon_models[obj->rtype.pobj_info.model_num].maxs.x / 4));
+                        }
+                        p[0] = f2fl(at.x); p[1] = f2fl(at.y); p[2] = f2fl(at.z);
+                        ogl_particles_engine(p, back, gsize, observer_fade != GR_FADE_OFF ? level * 0.3f : level);
+                    }
+                }
+            }
+#endif
 
 #ifndef OGL // in software rendering must draw inner model last
             if (obj->type == OBJ_WEAPON && (Weapon_info[obj->id].model_num_inner > -1 )) {
@@ -1596,6 +1648,162 @@ extern int get_explosion_vclip(object *obj,int stage);
 extern int previewed_spawn_point; 
 
 //	------------------------------------------------------------------------------------------------------------------
+//	Spectate: a suicide death, then the death camera follows other players from behind until "Play Again".
+int Spectating = 0;
+int Spectate_shields = 0;
+static int spectate_target = -1;
+
+void spectate_start(void)
+{
+    extern int Endlevel_sequence;
+    if (Player_is_dead || Endlevel_sequence || is_observer() || !(Game_mode & GM_MULTI))
+        return;
+    Spectate_shields = Players[Player_num].shields;
+    Spectating = 1;
+    spectate_target = -1;
+    reset_auto_select();
+    Players[Player_num].killer_objnum = Players[Player_num].objnum;	// own kill: counted as a suicide
+    Players[Player_num].shields = -1;
+    ConsoleObject->shields = -1;
+    ConsoleObject->flags |= OF_SHOULD_BE_DEAD;
+}
+
+static object *spectate_target_obj(void)
+{
+    if (spectate_target < 0 || spectate_target >= MAX_PLAYERS || spectate_target == Player_num)
+        return NULL;
+    if (Players[spectate_target].connected != CONNECT_PLAYING || Players[spectate_target].objnum < 0)
+        return NULL;
+    if (Objects[Players[spectate_target].objnum].type != OBJ_PLAYER)
+        return NULL;
+    return &Objects[Players[spectate_target].objnum];
+}
+
+object *spectate_watched(void)
+{
+    return spectate_target_obj();
+}
+
+void spectate_cycle(int dir)
+{
+    int i, p = spectate_target;
+    int step = dir < 0 ? MAX_PLAYERS - 1 : 1;
+    for (i = 0; i < MAX_PLAYERS; i++) {
+        p = (p + step + MAX_PLAYERS) % MAX_PLAYERS;
+        spectate_target = p;
+        if (spectate_target_obj())
+            return;
+    }
+    spectate_target = -1;
+}
+
+//	Put the death camera behind the watched player, looking where they look.
+static void spectate_follow(void)
+{
+    object *t, *cam = Dead_player_camera;
+    fvi_query fq;
+    fvi_info hit;
+    vms_vector back, p1;
+
+    if (!cam || cam->type != OBJ_CAMERA)
+        return;
+    if (!(t = spectate_target_obj())) {
+        spectate_cycle(1);
+        if (!(t = spectate_target_obj()))
+            return;	// nobody to watch: camera stays where it is
+    }
+
+    // same distance as the observer's third person camera: 20 units back (30 with the option), 4 up
+    vm_vec_copy_scale(&back, &t->orient.fvec, -F1_0 * (PlayerCfg.ObsIncreaseThirdPersonDist[get_observer_game_mode()] ? 30 : 20));
+    vm_vec_scale_add2(&back, &t->orient.uvec, F1_0*4);
+    vm_vec_add(&p1, &t->pos, &back);
+
+    fq.p0 = &t->pos;
+    fq.p1 = &p1;
+    fq.startseg = t->segnum;
+    fq.rad = F1_0/2;
+    fq.thisobjnum = t - Objects;
+    fq.ignore_obj_list = NULL;
+    fq.flags = 0;
+    find_vector_intersection(&fq, &hit);
+    if (hit.hit_type == HIT_BAD_P0 || hit.hit_seg < 0 || hit.hit_seg > Highest_segment_index)
+        return;
+
+    cam->pos = hit.hit_pnt;
+    obj_relink(cam - Objects, hit.hit_seg);
+    cam->orient = t->orient;
+    vm_vec_zero(&cam->mtype.phys_info.velocity);
+    vm_vec_zero(&cam->mtype.phys_info.thrust);
+    vm_vec_zero(&cam->mtype.phys_info.rotvel);
+    vm_vec_zero(&cam->mtype.phys_info.rotthrust);
+}
+
+// "byebyemonkey" (single player): a chase camera behind the ship, 15 units back and 4 up, stopped by the first wall behind. The camera is a copy outside Objects[], as the demo observer's is.
+// It is off while the player is dead, in the end sequence, recording or playing a demo, or when something else (a
+// guided missile) is the viewer.
+static object Chase_camera;
+static int Chase_cam_on;
+
+int chasecam_active(void)
+{
+    return Viewer == &Chase_camera;
+}
+
+void chasecam_toggle(void)
+{
+    Chase_cam_on = !Chase_cam_on;
+    HUD_init_message(HM_DEFAULT, "Chase Camera %s", Chase_cam_on ? TXT_ON : TXT_OFF);
+}
+
+void chasecam_update(void)
+{
+    object *t = ConsoleObject;
+    fvi_query fq;
+    fvi_info hit;
+    vms_vector back, p1;
+
+    if (!Chase_cam_on || (Game_mode & GM_MULTI) || Newdemo_state != ND_STATE_NORMAL || Player_is_dead ||
+        Endlevel_sequence || !t || t->type != OBJ_PLAYER) {
+        if (Viewer == &Chase_camera)
+            Viewer = ConsoleObject;
+        return;
+    }
+    if (Viewer != ConsoleObject && Viewer != &Chase_camera)
+        return;
+
+    // rear view: the camera goes in front of the ship and looks back at it
+    vm_vec_copy_scale(&back, &t->orient.fvec, Rear_view ? F1_0 * 15 : -F1_0 * 15);
+    vm_vec_scale_add2(&back, &t->orient.uvec, F1_0 * 4);
+    vm_vec_add(&p1, &t->pos, &back);
+
+    fq.p0 = &t->pos;
+    fq.p1 = &p1;
+    fq.startseg = t->segnum;
+    fq.rad = F1_0;
+    fq.thisobjnum = t - Objects;
+    fq.ignore_obj_list = NULL;
+    fq.flags = FQ_TRANSWALL;
+    find_vector_intersection(&fq, &hit);
+    if (hit.hit_type == HIT_BAD_P0 || hit.hit_seg < 0 || hit.hit_seg > Highest_segment_index) {
+        Viewer = ConsoleObject;
+        return;
+    }
+
+    Chase_camera = *t;
+    Chase_camera.type = OBJ_CAMERA;
+    Chase_camera.control_type = CT_NONE;
+    Chase_camera.movement_type = MT_NONE;
+    Chase_camera.render_type = RT_NONE;
+    Chase_camera.pos = hit.hit_pnt;
+    Chase_camera.segnum = hit.hit_seg;
+    Chase_camera.orient = t->orient;
+    if (Rear_view) {
+        vm_vec_negate(&Chase_camera.orient.fvec);
+        vm_vec_negate(&Chase_camera.orient.rvec);
+    }
+    Viewer = &Chase_camera;
+}
+
 void dead_player_frame(void)
 {
     static fix	time_dead = 0;
@@ -1732,6 +1940,9 @@ void dead_player_frame(void)
             }
         }
 
+
+        if (Spectating && Player_exploded && !Death_sequence_aborted)
+            spectate_follow();
 
         if (Death_sequence_aborted)
         {

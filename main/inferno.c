@@ -194,7 +194,7 @@ void print_commandline_help()
 	printf( "  -vrglow <percent>             Glow and bloom of energy weapons' shots in VR (default: 130, 100 = as on the desktop)\n");
 	printf( "  -lavaglow <n>                 Glow of lava in percent (default: 35, 100 = like a lamp)\n");
 	printf( "  -shotradius <n>               How far a shot's light reaches, in game units (default: 35, 0 = the game's own)\n");
-	printf( "  -shiplight <percent>          Ships' own light with the OpenGL effects on (default: 40, 100 = the game's own)\n");
+	printf( "  -shiplight <percent>          Ships' own light with the OpenGL effects on (default: 60, 100 = the game's own)\n");
 	printf( "  -arealight <n>                The mine's own light in percent (default: 115; lamps themselves a little dimmer)\n");
 #else
 	printf( "  -hwsurface                    Use SDL HW Surface\n");

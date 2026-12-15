@@ -1291,6 +1291,41 @@ int kconfig_key_is_flight(d_event *event)
     return key_code_is_flight(event_key_get_raw(event));
 }
 
+// 1 if this press is bound to "Fire primary", -1 if bound to "Fire flare", else 0 (spectating: next / previous player)
+int kconfig_is_fire_event(d_event *event)
+{
+    kc_item *items;
+    int i, n, type, pressed;
+
+    if (event->type == EVENT_KEY_COMMAND)
+    {
+        items = kc_keyboard; n = NUM_KEY_CONTROLS; type = BT_KEY;
+        pressed = event_key_get_raw(event);
+    }
+    else if (event->type == EVENT_JOYSTICK_BUTTON_DOWN && (PlayerCfg.ControlType & CONTROL_USING_JOYSTICK))
+    {
+        items = kc_joystick; n = NUM_JOYSTICK_CONTROLS; type = BT_JOY_BUTTON;
+        pressed = event_joystick_get_button(event);
+    }
+    else if (event->type == EVENT_MOUSE_BUTTON_DOWN && (PlayerCfg.ControlType & CONTROL_USING_MOUSE))
+    {
+        items = kc_mouse; n = NUM_MOUSE_CONTROLS; type = BT_MOUSE_BUTTON;
+        pressed = event_mouse_get_button(event);
+    }
+    else
+        return 0;
+
+    for (i = 0; i < n; i++)
+        if (items[i].type == type && items[i].value != 255 && items[i].value == pressed)
+        {
+            if (!strcmp(items[i].text, "Fire primary"))
+                return 1;
+            if (!strcmp(items[i].text, "Fire flare"))
+                return -1;
+        }
+    return 0;
+}
+
 int kconfig_observer_action(d_event *event)
 {
     int action, binding, device;

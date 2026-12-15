@@ -119,11 +119,26 @@ int explosion_spark_tint(const object *obj, float tint[3])
 		weapon_fx_poll();
 	w = &Weapon_fx[WFX_HIT_BASE + src];
 	if (!w->set || !w->has_color || (w->color[0] == Weapon_fx[WFX_EXPLOSIONS].color[0] && w->color[1] == Weapon_fx[WFX_EXPLOSIONS].color[1] && w->color[2] == Weapon_fx[WFX_EXPLOSIONS].color[2]))
-		return 0;
+	{
+		// no colour of its own for the hit: the sparks take the weapon's own colour (its shot light colour) instead
+		w = &Weapon_fx[src];
+		if (src == LASER_ID_L1)
+		{
+			// laser 1 has no colour in the table: red sparks only, its hit explosion keeps its look
+			tint[0] = 1.0f; tint[1] = 0.27f; tint[2] = 0.24f;
+			return 1;
+		}
+		if (!w->set || !w->has_color)
+			return 0;
+	}
 	mx = w->color[0] > w->color[1] ? (w->color[0] > w->color[2] ? w->color[0] : w->color[2]) : (w->color[1] > w->color[2] ? w->color[1] : w->color[2]);
 	if (mx <= 0.0f)
 		return 0;
 	tint[0] = w->color[0] / mx; tint[1] = w->color[1] / mx; tint[2] = w->color[2] / mx;
+	if (src == SPREADFIRE_ID) // its hit has hardly any picture: the sparks are brighter to carry it
+	{
+		tint[0] *= 1.6f; tint[1] *= 1.6f; tint[2] *= 1.6f;
+	}
 	return 1;
 }
 
@@ -148,7 +163,7 @@ void explosion_note_source(int objnum)
 // Hit explosions take the colour of the weapon that made them (RETHINK's picks); every other value
 // follows the "explosions" line. Laser 1 keeps the plain explosion. Vulcan and Gauss keep it too, with more white.
 static const struct { int id; int r, g, b; float white, light, scale; } Weapon_fx_hit_defaults[] = { // light 0 = as the "explosions" line, scale = size of the picture, percent
-	{ SPREADFIRE_ID, 70,  90, 255, 25, 110, 100 },  // blue, as it used to be
+	{ SPREADFIRE_ID, 70,  90, 255, 25, 110, 170 },  // blue, as it used to be; its hit picture is tiny, so it is drawn 70% bigger
 	{ LASER_ID_L2, 210, 160, 255, 20, 0, 100 },  // light purple
 	{ LASER_ID_L3, 200, 225, 255, 20, 0, 100 },  // light white-blue
 	{ LASER_ID_L4,  90, 255, 110, 20, 0, 100 },  // green, like the light on the floor
@@ -457,6 +472,15 @@ void apply_light(g3s_lrgb obj_light_emission, int obj_seg, vms_vector *obj_pos, 
 						// off: a blast's light is plain white (the red of the cfg colour taken out), same strength
 						col[0] = col[1] = col[2] = sum / 3.0f;
 					}
+					else if (Objects[objnum].type == OBJ_FIREBALL && wfx >= &Weapon_fx[WFX_HIT_BASE])
+					{
+						// a weapon's hit explosion: the shot's colour, but fainter (more white at the same strength): the blast
+						// is big, so it does not need the shot's full colour; the sparks keep it
+						float grey = sum / 3.0f;
+						col[0] = col[0] * 0.55f + grey * 0.45f;
+						col[1] = col[1] * 0.55f + grey * 0.45f;
+						col[2] = col[2] * 0.55f + grey * 0.45f;
+					}
 				}
 			}
 			else if (full_colour)
@@ -504,7 +528,7 @@ void apply_light(g3s_lrgb obj_light_emission, int obj_seg, vms_vector *obj_pos, 
 			}
 			// a ship's own light (Descent 1 ships light the walls around them): per pixel it
 			// floods the walls right around the ship and hides the colour of shots and blasts,
-			// so it is dimmer (-shiplight, 40% by default) and lights only the walls nearby
+			// so it is dimmer (-shiplight, 60% by default) and lights only the walls nearby
 			if (objnum != -1 && Objects[objnum].type == OBJ_PLAYER && GameArg.GfxShipLight < 100)
 			{
 				float k = GameArg.GfxShipLight / 100.0f;

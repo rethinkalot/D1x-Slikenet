@@ -384,6 +384,13 @@ extern int Player_is_dead;          // !0 means player is dead!
 extern int Player_exploded;
 extern int Player_eggs_dropped;
 extern int Death_sequence_aborted;
+extern int Spectating;              // !0: local player chose Spectate (suicide death, ghost camera on other players)
+extern int Spectate_shields;        // shields at the moment Spectate was chosen
+void spectate_start(void);
+void spectate_cycle(int dir);
+void chasecam_toggle(void);	// "byebyemonkey": single player chase camera on/off
+int chasecam_active(void);	// true while the chase camera is the viewer
+void chasecam_update(void);	// once per frame, before rendering
 extern int Player_fired_laser_this_frame;
 
 /*

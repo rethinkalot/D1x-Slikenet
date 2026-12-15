@@ -1019,6 +1019,47 @@ int newmenu_mouse(window *wind, d_event *event, newmenu *menu, int button)
 				}
 			}
 
+			if ((event->type == EVENT_MOUSE_BUTTON_UP) && menu->left_down && !menu->all_text && !menu->no_click_anywhere &&
+				((menu->citem == -1) || (menu->items[menu->citem].type != NM_TYPE_MENU)))
+			{
+				// Double-click on empty space = Enter, for menus of checkboxes / input boxes (player select, start level).
+				// A click on a checkbox, input or slider is not empty space, so those keep working as before.
+				static fix64 last_empty_click = 0;
+				int on_item = 0;
+
+				menu->left_down = 0;
+				mouse_get_pos(&mx, &my, &mz);
+				if (newmenu_over_scroll_arrow(menu, mx, my))
+					on_item = 1;
+				for (i=menu->scroll_offset; !on_item && i<menu->max_on_menu+menu->scroll_offset; i++ )	{
+					x1 = grd_curcanv->cv_bitmap.bm_x + menu->items[i].x-FSPACX(13);
+					x2 = x1 + menu->items[i].w+FSPACX(13);
+					y1 = grd_curcanv->cv_bitmap.bm_y + menu->items[i].y - (((int)LINE_SPACING)*menu->scroll_offset);
+					y2 = y1 + menu->items[i].h;
+					if (menu->items[i].type != NM_TYPE_TEXT && ((mx > x1) && (mx < x2)) && ((my > y1) && (my < y2)))
+						on_item = 1;
+				}
+				if (!on_item)
+				{
+					fix64 now = timer_query();
+					if (last_empty_click && now - last_empty_click < F1_0*4/10)
+					{
+						last_empty_click = 0;
+						event->type = EVENT_NEWMENU_SELECTED;
+						if (menu->subfunction && (*menu->subfunction)(menu, event, menu->userdata))
+							return 1;
+						if (menu->rval)
+							*menu->rval = menu->citem;
+						window_close(menu->wind);
+						gr_set_current_canvas(save_canvas);
+						return 1;
+					}
+					last_empty_click = now;
+				}
+				else
+					last_empty_click = 0;
+			}
+
 			if ((event->type == EVENT_MOUSE_BUTTON_UP) && (menu->citem>-1) && (menu->items[menu->citem].type==NM_TYPE_INPUT_MENU) && (menu->items[menu->citem].group==0))
 			{
 				menu->items[menu->citem].group = 1;

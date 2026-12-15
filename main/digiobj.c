@@ -187,10 +187,13 @@ void digi_play_sample( int soundno, fix max_volume )
 // it by place instead of flat, so watching another player does not play it from the recorder's cockpit.
 // -demolog: a flushed line before and after each step, so a game that dies here leaves the last step in the gamelog
 #define DIGI_CRUMB(...) do { if ( GameArg.DemoLog ) { con_printf( CON_NORMAL, __VA_ARGS__ ); con_flush_log(); } } while (0)
+// a segment a sound can be placed in; anything else (dead, between levels) plays flat
+static int digi_seg_ok( int segnum ) { return segnum >= 0 && segnum <= Highest_segment_index; }
+
 void digi_play_sample_at( int soundno, fix max_volume, short segnum, vms_vector *pos )
 {
 	DIGI_CRUMB( "sound-at: sound %d seg %d recording %d\n", soundno, (int)segnum, Newdemo_state == ND_STATE_RECORDING );
-	if ( Newdemo_state == ND_STATE_RECORDING && !newdemo_record_sound_at( soundno, segnum, pos, max_volume, F1_0 * 256 ) )
+	if ( Newdemo_state == ND_STATE_RECORDING && !(digi_seg_ok( segnum ) && pos && newdemo_record_sound_at( soundno, segnum, pos, max_volume, F1_0 * 256 )) )
 		newdemo_record_sound( soundno );
 	DIGI_CRUMB( "sound-at: recorded\n" );
 
@@ -205,7 +208,7 @@ void digi_play_sample_at( int soundno, fix max_volume, short segnum, vms_vector 
 void digi_play_sample_ship( int soundno, fix max_volume )
 {
 	DIGI_CRUMB( "sound-ship: sound %d console object %s\n", soundno, ConsoleObject ? "set" : "NULL" );
-	if ( ConsoleObject )
+	if ( ConsoleObject && digi_seg_ok( ConsoleObject->segnum ) )
 		digi_play_sample_at( soundno, max_volume, ConsoleObject->segnum, &ConsoleObject->pos );
 	else
 		digi_play_sample( soundno, max_volume );
@@ -362,6 +365,11 @@ void digi_start_sound_object(int i)
 void digi_play_sound_at( int org_soundnum, short segnum, vms_vector *pos, fix max_volume, fix max_distance )
 {
 	int volume, pan;
+	// no usable place (or no listener): flat instead of reading a bad segment
+	if ( !pos || !digi_seg_ok( segnum ) || !Viewer || !digi_seg_ok( Viewer->segnum ) ) {
+		digi_play_sample( org_soundnum, max_volume );
+		return;
+	}
 	if ( Newdemo_state == ND_STATE_RECORDING && newdemo_record_sound_at( org_soundnum, segnum, pos, max_volume, max_distance ) )
 		Digi_sound_at_recorded = 1;
 	digi_get_sound_loc( &Viewer->orient, &Viewer->pos, Viewer->segnum, pos, segnum, max_volume, &volume, &pan, max_distance );

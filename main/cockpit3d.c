@@ -1169,7 +1169,7 @@ int cockpit3d_render_cloaked_view(void)
 
 	if (PlayerCfg.CurrentCockpitMode != CM_MODEL_3D || VR_eye_pass || !c3d_gl_ready || !c3d_prog || !c3d_vbo)
 		return 0;
-	if (!Viewer || Viewer->type != OBJ_PLAYER || !cockpit3d_available() || c3d_cloak_amount() <= 0.0f)
+	if (!Viewer || (Viewer->type != OBJ_PLAYER && !chasecam_active()) || !cockpit3d_available() || c3d_cloak_amount() <= 0.0f)
 		return 0;
 	w = grd_curcanv->cv_bitmap.bm_w;
 	hv = grd_curcanv->cv_bitmap.bm_h;
@@ -1286,7 +1286,7 @@ void cockpit3d_draw(void)
 	GLuint env_tex = 0;
 	float cloak;
 
-	if (!Viewer || Viewer->type != OBJ_PLAYER)
+	if (!Viewer || (Viewer->type != OBJ_PLAYER && !chasecam_active()))
 		return;
 	if (!cockpit3d_available())
 		return;

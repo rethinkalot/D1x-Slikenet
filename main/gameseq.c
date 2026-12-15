@@ -588,6 +588,7 @@ void init_player_stats_level(int secret_flag)
     // New spawn: restart this level's RTA.
     speedrun_level_start();
     (void)secret_flag;
+    Spectating = 0;
     // int	i;
 
     Players[Player_num].last_score = Players[Player_num].score;
@@ -1303,6 +1304,9 @@ int AdvanceLevel(int secret_flag)
 void DoPlayerDead()
 {
     int cycle_window_vis = 1;
+    // Spectate "Play Again": come back with the shields left with, never more
+    int spectate_restore = Spectating ? Spectate_shields : 0;
+    Spectating = 0;
 #ifdef NETWORK
     if ( (Game_mode & GM_MULTI) && (Netgame.SpawnStyle == SPAWN_STYLE_PREVIEW))  {
         cycle_window_vis = 0; 
@@ -1404,6 +1408,12 @@ void DoPlayerDead()
         init_player_stats_new_ship(Player_num);
         StartLevel(1);
         Cruise_speed = cruise;
+        if (spectate_restore > 0 && spectate_restore < Players[Player_num].shields) {
+            Players[Player_num].shields = spectate_restore;
+            ConsoleObject->shields = spectate_restore;
+            if (Game_mode & GM_MULTI)
+                multi_send_ship_status();
+        }
     }
 
     if (Game_wind  && cycle_window_vis)

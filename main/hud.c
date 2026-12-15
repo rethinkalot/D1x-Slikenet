@@ -115,18 +115,9 @@ void HUD_render_message_frame()
 
 static int is_worth_showing(int class_flag)
 {
-	if (PlayerCfg.NoRedundancy && (class_flag & HM_REDUNDANT))
-		return 0;
-
-	// "Suppress HUD Messages (SP)": in single player drop everything on the
-	// HUD except the two things with their own toggles --
-	// ammo/shield warnings (HM_MULTI class, gated by their own checkboxes)
-	// and Guide-Bot chatter (HM_GUIDEBOT, gated by Shift+F4).
-	if (PlayerCfg.NoRedundancy && !(Game_mode & GM_MULTI) &&
-		!(class_flag & (HM_MULTI | HM_GUIDEBOT)))
-		return 0;
-
-	if (PlayerCfg.MultiMessages && (Game_mode & GM_MULTI) && !(class_flag & HM_MULTI))
+	// "Suppress HUD Messages (SP)" and "Show Player chat only (Multi)" drop only the pickup lines
+	// (HM_REDUNDANT: "you already have...", maxed out, picked up); everything else stays on the HUD.
+	if ((class_flag & HM_REDUNDANT) && (PlayerCfg.NoRedundancy || (PlayerCfg.MultiMessages && (Game_mode & GM_MULTI))))
 		return 0;
 
 	// Don't show kill feed messages if the observer death log is active; they're redundant
@@ -202,7 +193,9 @@ static int HUD_init_message_literal_worth_showing(int class_flag, const char *me
 		HUD_color = BM_XRGB(0,28,0);
 	con_printf(CON_HUD, "%s\n", message);
 
-	if (Newdemo_state == ND_STATE_RECORDING )
+	// Pickup and weapon lines (HM_REDUNDANT) are the recording player's own: left out of the demo, or every other
+	// ship's view would show them.
+	if (Newdemo_state == ND_STATE_RECORDING && !(class_flag & HM_REDUNDANT))
 		newdemo_record_hud_message( message );
 
 	return 1;

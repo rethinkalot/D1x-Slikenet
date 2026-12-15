@@ -1443,7 +1443,7 @@ void add_points_to_score(int points)
             Players[Player_num].lives = new_lives;
             powerup_basic(20, 20, 20, 0, TXT_EXTRA_LIFE);
             if ((snd=Powerup_info[POW_EXTRA_LIFE].hit_sound) > -1 )
-                digi_play_sample( snd, F1_0 );
+                digi_play_sample_ship( snd, F1_0 );
         }
     }
 }
@@ -1475,7 +1475,7 @@ void add_bonus_points_to_score(int points)
         if (new_lives != Players[Player_num].lives) {
             Players[Player_num].lives = new_lives;
             if ((snd=Powerup_info[POW_EXTRA_LIFE].hit_sound) > -1 )
-                digi_play_sample( snd, F1_0 );
+                digi_play_sample_ship( snd, F1_0 );
         }
     }
 }
@@ -4472,7 +4472,7 @@ void draw_hud()
         return;
 
     // Cruise speed
-    if ( Player_num > -1 && Viewer->type==OBJ_PLAYER && Viewer->id==Player_num && PlayerCfg.CurrentCockpitMode != CM_REAR_VIEW)	{
+    if ( Player_num > -1 && ((Viewer->type==OBJ_PLAYER && Viewer->id==Player_num) || chasecam_active()) && PlayerCfg.CurrentCockpitMode != CM_REAR_VIEW)	{
         int	x = FSPACX(1);
         int	y = grd_curcanv->cv_bitmap.bm_h;
 

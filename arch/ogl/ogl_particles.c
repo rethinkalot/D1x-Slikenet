@@ -101,6 +101,23 @@ void ogl_particles_clear(void)
 
 int ogl_particles_quiet;
 
+/* engine glows: made while the ships are drawn, shown and forgotten by the next ogl_particles_draw */
+#define PT_ENGINE_MAX 64
+static struct { float p[3], back[3], size, level; } pt_eng[PT_ENGINE_MAX];
+static int pt_neng;
+
+/* back: unit vector pointing out of the engine (the way the exhaust goes), so the glow can trail along it */
+void ogl_particles_engine(const float pos[3], const float back[3], float size, float level)
+{
+	if (!ogl_particles_enabled() || level <= 0.0f || size <= 0.0f || pt_neng >= PT_ENGINE_MAX)
+		return;
+	memcpy(pt_eng[pt_neng].p, pos, sizeof(pt_eng[0].p));
+	memcpy(pt_eng[pt_neng].back, back, sizeof(pt_eng[0].back));
+	pt_eng[pt_neng].size = size;
+	pt_eng[pt_neng].level = level > 1.0f ? 1.0f : level;
+	pt_neng++;
+}
+
 void ogl_particles_explosion(const float pos[3], float size, int flags, const float tint[3])
 {
 	int i, n_sparks, n_embers, n_smoke;
@@ -566,6 +583,14 @@ static const char *pt_fs =
 	"    float across = 1.0 - abs(v_uv.y * 2.0 - 1.0);\n"
 	"    float along = smoothstep(0.0, 0.25, v_uv.x) * smoothstep(1.0, 0.6, v_uv.x);\n"
 	"    o = vec4(v_col.rgb * (across * across * along), 0.0);\n"
+	"  } else if (v_kind > 1.5) {\n"
+	/* an engine glow: a hot yellow core fading through orange to a deep red rim, a little ragged like a fireball */
+	"    vec2 d = v_uv * 2.0 - 1.0;\n"
+	"    float r = dot(d, d);\n"
+	"    if (r >= 1.0) discard;\n"
+	"    float ball = pow(1.0 - r, 1.5) * (0.75 + 0.5 * noise(v_uv * 5.0 + v_col.a * 3.0));\n"
+	"    vec3 c = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.8, 0.28), smoothstep(0.75, 0.05, r));\n"
+	"    o = vec4(c, clamp(ball * v_col.a * 1.1, 0.0, 1.0));\n"
 	"  } else {\n"
 	/* a smoke puff: soft and round, broken up a little (alpha blended) */
 	"    vec2 d = v_uv * 2.0 - 1.0;\n"
@@ -635,6 +660,8 @@ static void pt_to_view(const float w[3], float o[3])
 	o[2] = -(d0 * f2fl(View_matrix.fvec.x) + d1 * f2fl(View_matrix.fvec.y) + d2 * f2fl(View_matrix.fvec.z));
 }
 
+static int pt_nopush;   /* engine glows stay where they are, so the ship's hull hides what is behind it */
+
 static float *pt_quad(float *v, const float c[4][3], const float col[4], float kind)
 {
 	static const int order[6] = { 0, 1, 2, 0, 2, 3 };
@@ -647,7 +674,7 @@ static float *pt_quad(float *v, const float c[4][3], const float col[4], float k
 	float push, s;
 	if (h > size) size = h;
 	push = size > 3.0f ? size : 3.0f;
-	s = zf > push * 1.5f ? (zf - push) / zf : 1.0f;
+	s = zf > push * 1.5f && !pt_nopush ? (zf - push) / zf : 1.0f;
 	for (i = 0; i < 6; i++)
 	{
 		int k = order[i];
@@ -683,10 +710,13 @@ void ogl_particles_draw(void)
 	GLboolean depth_on, blend_on, cull_on, dmask;
 	GLint bsrc = GL_ONE, bdst = GL_ZERO;
 	float *v, (*smoke_order)[2] = NULL;
-	int i, n_smoke = 0, n_glow = 0, n_verts;
+	int i, n_smoke = 0, n_glow = 0, n_eng = 0, n_verts;
 
-	if (!ogl_particles_enabled() || (!pt_n && !pt_nheat) || !pt_ready())
+	if (!ogl_particles_enabled() || (!pt_n && !pt_nheat && !pt_neng) || !pt_ready())
+	{
+		pt_neng = 0;
 		return;
+	}
 
 	glGetFloatv(GL_PROJECTION_MATRIX, proj);
 	glGetFloatv(GL_MODELVIEW_MATRIX, mv);
@@ -715,19 +745,25 @@ void ogl_particles_draw(void)
 		}
 	}
 
-	if (!pt_n)
+	if (!pt_n && !pt_neng)
 		return;
-	if (pt_verts_cap < pt_n * 60)
+	if (pt_verts_cap < (pt_n + pt_neng) * 60)
 	{
-		float *nv = (float *)realloc(pt_verts, sizeof(float) * pt_n * 60);
+		float *nv = (float *)realloc(pt_verts, sizeof(float) * (pt_n + pt_neng) * 60);
 		if (!nv)
+		{
+			pt_neng = 0;
 			return;
+		}
 		pt_verts = nv;
-		pt_verts_cap = pt_n * 60;
+		pt_verts_cap = (pt_n + pt_neng) * 60;
 	}
-	smoke_order = (float (*)[2])malloc(sizeof(float) * 2 * pt_n);
+	smoke_order = (float (*)[2])malloc(sizeof(float) * 2 * (pt_n + 1));
 	if (!smoke_order)
+	{
+		pt_neng = 0;
 		return;
+	}
 
 	/* smoke first (back to front), then the glowing streaks */
 	for (i = 0; i < pt_n; i++)
@@ -786,7 +822,7 @@ void ogl_particles_draw(void)
 	for (i = 0; i < pt_n; i++)
 	{
 		const pt_particle *s = &pt[i];
-		float e0[3], e1[3], tail[3], dx, dy, len, nx, ny, w, q[4][3], col[4], t, heat;
+		float e0[3], e1[3], tail[3], dx, dy, len, nx, ny, w, q[4][3], col[4], t, heat, boost = 1.0f;
 		float trail = s->kind == PT_SPARK ? 0.07f : 0.09f;
 		if (s->kind == PT_SMOKE)
 			continue;
@@ -814,6 +850,9 @@ void ogl_particles_draw(void)
 			/* at least as long as it is wide: a slow one is a dot, not nothing */
 			float k = w * 2 / len, m[3];
 			int j;
+			/* a spark flying at the eye shows as a short dot, which the streak shader (bright only along its middle)
+			 * makes dim: the more head-on it is, the brighter it is drawn (up to 2.5 times) */
+			boost = sqrtf(k) > 2.5f ? 2.5f : sqrtf(k);
 			for (j = 0; j < 3; j++)
 			{
 				m[j] = 0.5f * (e0[j] + e1[j]);
@@ -844,10 +883,40 @@ void ogl_particles_draw(void)
 		{
 			col[0] *= 0.6f; col[1] *= 0.5f; col[2] *= 0.4f;
 		}
+		col[0] *= boost; col[1] *= boost; col[2] *= boost;
 		col[3] = 1.0f;
 		v = pt_quad(v, (const float (*)[3])q, col, 0.0f);
 		n_glow++;
 	}
+	/* engine glows: soft additive discs at the ships' engines, fading in with thrust */
+	for (i = 0; i < pt_neng; i++)
+	{
+		float e[3], e2[3], p2[3], q[4][3], col[4], lv = pt_eng[i].level, r = pt_eng[i].size * (0.7f + 0.5f * lv);
+		float tx, ty, dl, dn, ux = 1, uy = 0, s = 0, len, cx, cy, ax, ay, bx, by;
+		pt_to_view(pt_eng[i].p, e);
+		/* which way the exhaust points on the screen: a point one unit out of the engine, seen from here */
+		p2[0] = pt_eng[i].p[0] + pt_eng[i].back[0]; p2[1] = pt_eng[i].p[1] + pt_eng[i].back[1]; p2[2] = pt_eng[i].p[2] + pt_eng[i].back[2];
+		pt_to_view(p2, e2);
+		tx = (e2[0] - e[0]) * kx; ty = (e2[1] - e[1]) * ky;
+		dl = sqrtf(tx * tx + ty * ty);
+		dn = sqrtf(dl * dl + (e2[2] - e[2]) * (e2[2] - e[2]));
+		if (dl > 1e-5f && dn > 1e-5f) { ux = tx / dl; uy = ty / dl; s = dl / dn; }   /* s: 0 looking along the exhaust, 1 from the side */
+		/* a round glow from behind, trailing out of the engine as the view turns to the side, longer the harder it burns */
+		len = r * (1.0f + 1.2f * s * lv);
+		cx = e[0] + ux * (len - r) * sx; cy = e[1] + uy * (len - r) * sy;
+		ax = ux * len * sx; ay = uy * len * sy; bx = -uy * r * sx; by = ux * r * sy;
+		q[0][0] = cx - ax - bx; q[0][1] = cy - ay - by; q[0][2] = e[2];
+		q[1][0] = cx + ax - bx; q[1][1] = cy + ay - by; q[1][2] = e[2];
+		q[2][0] = cx + ax + bx; q[2][1] = cy + ay + by; q[2][2] = e[2];
+		q[3][0] = cx - ax + bx; q[3][1] = cy - ay + by; q[3][2] = e[2];
+		col[0] = 1.0f; col[1] = 0.32f + 0.2f * lv; col[2] = 0.1f + 0.12f * lv;   /* red-orange, a little lighter as it burns harder */
+		col[3] = lv * lv * 0.9f;
+		pt_nopush = 1;
+		v = pt_quad(v, (const float (*)[3])q, col, 2.0f);
+		pt_nopush = 0;
+		n_eng++;
+	}
+	pt_neng = 0;
 	free(smoke_order);
 	n_verts = (int)((v - pt_verts) / 10);
 	if (!n_verts)
@@ -880,6 +949,11 @@ void ogl_particles_draw(void)
 	{
 		glBlendFunc(GL_ONE, GL_ONE);
 		glDrawArrays(GL_TRIANGLES, n_smoke * 6, n_glow * 6);
+	}
+	if (n_eng)
+	{
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+		glDrawArrays(GL_TRIANGLES, (n_smoke + n_glow) * 6, n_eng * 6);
 	}
 	glBindVertexArray(0);
 	glBindBuffer(GL_ARRAY_BUFFER, (GLuint)prev_buf);

@@ -341,6 +341,40 @@ int is_key_rotate_event(d_event *event);
 
 int HandleDeathInput(d_event *event)
 {
+    if (Spectating)
+    {
+        // Only the Esc menu ends it: no key or button respawns. Fire primary, Right, Space and Tab switch to the
+        // next watched player; Fire flare and Left to the previous one.
+        int fire = Player_exploded ? kconfig_is_fire_event(event) : 0;
+        if (fire)
+            spectate_cycle(fire);
+        else if (event->type == EVENT_KEY_COMMAND && Player_exploded)
+        {
+            int key = event_key_get(event);
+            if (key == KEY_LEFT)
+                spectate_cycle(-1);
+            else if (key == KEY_RIGHT || key == KEY_SPACEBAR || key == KEY_TAB)
+                spectate_cycle(1);
+            else if (key == KEY_ESC)
+            {
+                int c = nm_messagebox(NULL, 4, "Play Again", TXT_OPTIONS_, "Abort Game", "Keep Watching", "Spectating");
+                // buttons: 0 Play Again, 1 Options, 2 Abort Game, 3 Keep Watching; last string is the message text
+                if (c == 0)
+                    Death_sequence_aborted = 1;
+                else if (c == 1)
+                    HandleSystemKey(KEY_F2);
+                else if (c == 2)
+                {
+                    speedrun_quit_to_menu();
+                    window_close(Game_wind);
+                }
+                game_flush_inputs();
+                return 1;
+            }
+        }
+        return Death_sequence_aborted;
+    }
+
     if (event->type == EVENT_KEY_COMMAND)
     {
         int key = event_key_get(event);
@@ -565,7 +599,26 @@ int HandleSystemKey(int key)
                 // The host of a multiplayer game also gets "Change Map" (pick a mission and level), and so
                 // does single player (not while a demo plays)
                 int allow_change_map = ((Game_mode & GM_MULTI) ? multi_i_am_master() : Newdemo_state != ND_STATE_PLAYBACK) && !Endlevel_sequence;
-                if (allow_change_map)
+                // Spectate (multiplayer only): die like a suicide, then watch the others until Play Again
+                int allow_spectate = (Game_mode & GM_MULTI) && !is_observer() && !Endlevel_sequence && Newdemo_state != ND_STATE_PLAYBACK;
+                int spectate_idx = 2 + (allow_loadsave ? 2 : 0) + (allow_change_map ? 1 : 0);
+                if (allow_spectate)
+                {
+                    if (allow_change_map)
+                        choice = allow_loadsave ?
+                            nm_messagebox(NULL, 6, "Abort Game", TXT_OPTIONS_, "Save Game...", TXT_LOAD_GAME, "Change Map", "Spectate", "Game Menu") :
+                            nm_messagebox(NULL, 4, "Abort Game", TXT_OPTIONS_, "Change Map", "Spectate", "Game Menu");
+                    else
+                        choice = allow_loadsave ?
+                            nm_messagebox(NULL, 5, "Abort Game", TXT_OPTIONS_, "Save Game...", TXT_LOAD_GAME, "Spectate", "Game Menu") :
+                            nm_messagebox(NULL, 3, "Abort Game", TXT_OPTIONS_, "Spectate", "Game Menu");
+                    if (choice == spectate_idx)
+                    {
+                        spectate_start();
+                        return 1;
+                    }
+                }
+                else if (allow_change_map)
                     choice = allow_loadsave ?
                         nm_messagebox(NULL, 5, "Abort Game", TXT_OPTIONS_, "Save Game...", TXT_LOAD_GAME, "Change Map", "Game Menu") :
                         nm_messagebox(NULL, 3, "Abort Game", TXT_OPTIONS_, "Change Map", "Game Menu");
@@ -645,7 +698,7 @@ int HandleSystemKey(int key)
 
         KEY_MAC(case KEY_COMMAND+KEY_3:)
         case KEY_F3:
-            if ((!Player_is_dead && Viewer->type == OBJ_PLAYER) ||
+            if ((!Player_is_dead && (Viewer->type == OBJ_PLAYER || chasecam_active())) ||
                 // Alternatively, we can also toggle the cockpit while observing in first-person mode.
                 (is_observer() && can_draw_observer_cockpit()))
             {
@@ -810,6 +863,8 @@ static void cycle_observed_player(int direction, int allow_free_observer)
         reset_obs();
 }
 
+static int Obs_last_player = -1;
+
 static int handle_observer_control_event(d_event *event)
 {
     int action = kconfig_observer_action(event);
@@ -824,6 +879,7 @@ static int handle_observer_control_event(d_event *event)
     {
         if (is_observing_player())
         {
+            Obs_last_player = Current_obs_player;	// the camera key returns to this player
             if (Obs_at_distance == 0)
             {
                 HUD_init_message_literal(HM_MULTI, "Observing third person.");
@@ -838,17 +894,24 @@ static int handle_observer_control_event(d_event *event)
         }
         else
         {
-            cycle_observed_player(1, 0);
+            // free flight -> first person on the player watched before; the camera key never changes the player
+            if (Obs_last_player >= 0 && Obs_last_player < MAX_PLAYERS && Players[Obs_last_player].connected == CONNECT_PLAYING &&
+                !(Netgame.host_is_obs && Obs_last_player == 0))
+                set_obs(Obs_last_player);
+            else
+                cycle_observed_player(1, 0);
             HUD_init_message_literal(HM_MULTI, "Observing first person.");
             Obs_at_distance = 0;
             last_drawn_cockpit = -1;
             init_cockpit();
         }
+        game_flush_inputs();
         return 1;
     }
 
     // Previous / Next player: always, also from free flight (it then picks a player to follow)
     cycle_observed_player(action == OBSERVER_CONTROL_PREVIOUS_PLAYER ? -1 : 1, 0);
+    game_flush_inputs();
     return 1;
 }
 
@@ -1228,6 +1291,25 @@ static int frametime_code(unsigned char ch)
     return 1;
 }
 
+// Typing "byebyemonkey" toggles the chase camera. Single player only; not a cheat: no cheat flag, score kept.
+static int chasecam_code(unsigned char ch)
+{
+    static const char code[] = "byebyemonkey";
+    enum { len = sizeof(code) - 1 };
+    static char buf[len];
+
+    if (Game_mode & GM_MULTI)
+        return 0;
+    memmove(buf, buf + 1, len - 1);
+    buf[len - 1] = ch;
+    if (d_strnicmp(buf, code, len) != 0)
+        return 0;
+
+    memset(buf, 0, len);
+    chasecam_toggle();
+    return 1;
+}
+
 int FinalCheats(unsigned char ch)
 {
     static char cheat_buffer[CHEAT_MAX_LEN] = "AAAAAAAAAAAAAAA";
@@ -1251,7 +1333,7 @@ int FinalCheats(unsigned char ch)
                 HUD_init_message(HM_DEFAULT, TXT_CHEATS_ENABLED);
             *cheat_codes[i].stateptr = !*cheat_codes[i].stateptr;
             cheats.enabled = 1;
-            digi_play_sample( SOUND_CHEATER, F1_0);
+            digi_play_sample_ship( SOUND_CHEATER, F1_0);
             Players[Player_num].score = 0;
             gotcha = i;
             break;
@@ -1681,14 +1763,24 @@ int ReadControls(d_event *event)
                 return 1;
             if (frametime_code(key_ascii())) return 1;
             if (HandleDemoKey(key))
+            {
+                if (key == KEY_ESC || key == KEY_F1 || key == KEY_F2 || key == KEY_PAUSE)
+                    game_flush_inputs();	// drop inputs still held from before the menu or pause
                 return 1;
+            }
         }
         else
         {
             unsigned char ch = key_ascii(); // read once: key_ascii() consumes the char, so a second read starved the cheat codes
             if (frametime_code(ch)) return 1;
+            if (chasecam_code(ch)) return 1;
             if (FinalCheats(ch)) return 1;
-            if (HandleSystemKey(key)) return 1;
+            if (HandleSystemKey(key))
+            {
+                if (key == KEY_ESC || key == KEY_F1 || key == KEY_F2 || key == KEY_PAUSE)
+                    game_flush_inputs();	// drop inputs still held from before the menu or pause
+                return 1;
+            }
             if (HandleGameKey(key)) return 1;
             if (is_observer() && handle_observer_control_event(event)) return 1;
         }

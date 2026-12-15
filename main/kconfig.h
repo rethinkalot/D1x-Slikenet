@@ -74,6 +74,7 @@ extern void kconfig_read_controls(d_event *event, int automap_flag);
 extern void kconfig(int n, char *title);
 extern int kconfig_observer_action(d_event *event);
 extern int kconfig_observer_held(int action, int flight_wins); // an observer bind (keyboard or mouse button) is held down right now; flight_wins: a key that is also a flight key does not count
+extern int kconfig_is_fire_event(d_event *event); // 1 = Fire primary, -1 = Fire flare, 0 = neither
 extern int kconfig_key_is_flight(d_event *event); // the key is bound to a flight control
 extern int kconfig_vr_recenter_event(d_event *event);
 

@@ -152,6 +152,7 @@ static int nd2_preplayback_obs_at_distance;
 static int nd2_observer_playback_active;
 static int nd2_observer_free_camera;
 static int nd2_observer_target_player = OBSERVER_PLAYER_ID;
+static int nd2_last_watched = -1;	/* last player followed, so the camera key leaves the free camera on the same one */
 static object nd2_observer_camera;
 static object *nd2_authoritative_console;
 static object *nd2_authoritative_viewer;
@@ -377,6 +378,7 @@ static void nd2_set_observer_target(int pnum)
 		return;
 	}
 	nd2_observer_target_player = pnum;
+	nd2_last_watched = pnum;
 	nd2_observer_free_camera = 0;
 	Current_obs_player = pnum;
 	nd2_observer_camera = *target;
@@ -1882,6 +1884,22 @@ object *newdemo2_first_person_ship(void)
 
 int newdemo2_observer_flying(void) { return nd2_observer_playback_active && nd2_observer_free_camera; }
 
+/* Step to the next/previous player that has a ship, keeping first/third person; never the free camera. */
+static void nd2_cycle_player(int dir)
+{
+	int i, p = nd2_observer_target_player;
+	if (p < 0 || p >= MAX_PLAYERS || p == OBSERVER_PLAYER_ID)
+		p = (nd2_last_watched >= 0 && nd2_last_watched < MAX_PLAYERS) ? nd2_last_watched : (dir > 0 ? MAX_PLAYERS - 1 : 0);
+	for (i = 0; i < MAX_PLAYERS; i++) {
+		p = (p + dir + MAX_PLAYERS) % MAX_PLAYERS;
+		if (p != OBSERVER_PLAYER_ID && nd2_player_object(p)) {
+			nd2_observer_free_camera = 0;
+			nd2_set_observer_target(p);
+			return;
+		}
+	}
+}
+
 int newdemo2_handle_observer_action(int action)
 {
 	if (action == OBSERVER_CONTROL_NONE || Newdemo_state != ND_STATE_PLAYBACK)
@@ -1912,12 +1930,20 @@ int newdemo2_handle_observer_action(int action)
 			}
 		} else {
 			Obs_at_distance = 0;
-			newdemo2_handle_observer_key(KEY_CTRLED + KEY_0);   /* free camera -> first player, first person */
+			/* free camera -> first person on the player watched before: the camera key never changes the player */
+			if (nd2_last_watched >= 0 && nd2_last_watched < MAX_PLAYERS && nd2_player_object(nd2_last_watched))
+				nd2_set_observer_target(nd2_last_watched);
+			else
+				nd2_cycle_player(1);
 			HUD_init_message_literal(HM_MULTI, "Observing first person.");
 		}
+		game_flush_inputs();
 		return 1;
 	}
-	return newdemo2_handle_observer_key(action == OBSERVER_CONTROL_PREVIOUS_PLAYER ? KEY_CTRLED + KEY_9 : KEY_CTRLED + KEY_0);
+	/* previous / next player: players only, never the free camera or a view change */
+	nd2_cycle_player(action == OBSERVER_CONTROL_PREVIOUS_PLAYER ? -1 : 1);
+	game_flush_inputs();
+	return 1;
 }
 
 /* Event records are deliberately length-delimited.  This keeps unknown API

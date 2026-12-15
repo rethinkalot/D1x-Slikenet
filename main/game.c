@@ -1230,6 +1230,7 @@ int game_handler(window *wind, d_event *event, void *data)
 
 			// After this frame's network and object updates, so the camera and the observed ship share one position
 			observer_camera_update();
+			chasecam_update();
 
 			if (!Automap_active)		// efficiency hack
 			{
@@ -1518,7 +1519,7 @@ void FireLaser()
 
 			if (Fusion_next_sound_time < GameTime64) {
 				if (Fusion_charge > F1_0*2) {
-					digi_play_sample( 11, F1_0 );
+					digi_play_sample_ship( 11, F1_0 );
 
 					fix damage = d_rand() * 4; 
 #ifdef NETWORK

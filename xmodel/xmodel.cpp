@@ -222,7 +222,22 @@ void xmodel_show(void *model, int mpcolor, g3s_lrgb *light) {
 					glBindTexture(GL_TEXTURE_2D, rm.bmtex[j]);
 		} else
 			glBindTexture(GL_TEXTURE_2D, rm.bmtex[i]);
+		// the engine flame disc (thrust2d): cut by the hull like any solid, but it writes no depth, so the glow behind it
+		// and the fans through it still show
+		const char *bmname = rm.m.m_textures.m_bitmaps[i].Name();
+		bool flame = bmname && strstr(bmname, "thrust2d");
+		GLboolean depth_was_on = GL_FALSE;
+		if (flame) {
+			depth_was_on = glIsEnabled(GL_DEPTH_TEST);
+			glEnable(GL_DEPTH_TEST);
+			glDepthMask(GL_FALSE);
+		}
 		glDrawArrays(GL_TRIANGLES, rm.bmvertofs[i], rm.bmvertcount[i]);
+		if (flame) {
+			glDepthMask(GL_TRUE);
+			if (!depth_was_on)
+				glDisable(GL_DEPTH_TEST);
+		}
 	}
 	if (fx_prog) {
 		ogl_fx_face_attrib(-1);
@@ -349,4 +364,50 @@ int xmodel_show_if_loaded(enum xmodel_type mt, int modelnum, vms_vector *pos, vm
 int xmodel_exists(enum xmodel_type mt, int modelnum) {
 	int xmodelnum = xmodel_xlate(mt, modelnum);
 	return xmodelnum != -1 && xmodels[xmodelnum];
+}
+
+// The two thrusters of a ship mesh, taken from the mesh itself: the middle of the vertices in the rear tenth of its
+// length, on each side of the centre line. out[0] is on +x, out[1] on -x: x, y, z (the very back edge) and the radius
+// of the opening (the mean distance of the last 3 percent of the length from that middle; 0 if it cannot be told), in
+// model units. Returns 0 when this ship has no mesh or the rear does not split into two sides.
+int xmodel_engine_points(int modelnum, float out[2][4]) {
+	int xmodelnum = xmodel_xlate(XM_POLYOBJ, modelnum);
+	if (xmodelnum == -1 || !xmodels[xmodelnum])
+		return 0;
+	render_model& rm = *(render_model *)xmodels[xmodelnum];
+	float minz = 1e30f, maxz = -1e30f;
+	for (int i = 0; i < rm.vertcount; i++) {
+		float z = rm.verts[i].pos.v.coord.z;
+		if (z < minz) minz = z;
+		if (z > maxz) maxz = z;
+	}
+	if (rm.vertcount <= 0)
+		return 0;
+	float edge = minz + (maxz - minz) * 0.1f, rim = minz + (maxz - minz) * 0.03f, sum[2][2] = { { 0, 0 }, { 0, 0 } };
+	int n[2] = { 0, 0 };
+	for (int i = 0; i < rm.vertcount; i++) {
+		const float *p = rm.verts[i].pos.v.vec;
+		int side = p[0] < 0;
+		if (p[2] > edge || p[0] == 0)
+			continue;
+		sum[side][0] += p[0]; sum[side][1] += p[1]; n[side]++;
+	}
+	if (!n[0] || !n[1])
+		return 0;
+	for (int s = 0; s < 2; s++) {
+		out[s][0] = sum[s][0] / n[s];
+		out[s][1] = sum[s][1] / n[s];
+		out[s][2] = minz;
+		float dsum = 0;
+		int dn = 0;
+		for (int i = 0; i < rm.vertcount; i++) {
+			const float *p = rm.verts[i].pos.v.vec;
+			if (p[2] > rim || p[0] == 0 || (p[0] < 0) != s)
+				continue;
+			dsum += sqrtf((p[0] - out[s][0]) * (p[0] - out[s][0]) + (p[1] - out[s][1]) * (p[1] - out[s][1]));
+			dn++;
+		}
+		out[s][3] = dn >= 3 ? dsum / dn : 0;
+	}
+	return 1;
 }
