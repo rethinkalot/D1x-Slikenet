@@ -109,7 +109,8 @@ static int pt_neng;
 /* back: unit vector pointing out of the engine (the way the exhaust goes), so the glow can trail along it */
 void ogl_particles_engine(const float pos[3], const float back[3], float size, float level)
 {
-	if (!ogl_particles_enabled() || level <= 0.0f || size <= 0.0f || pt_neng >= PT_ENGINE_MAX)
+	/* engine glows are always on, whatever the Enhanced Explosions (particles) option or a host's setting says */
+	if (!ogl_fx_enhanced_allowed() || level <= 0.0f || size <= 0.0f || pt_neng >= PT_ENGINE_MAX)
 		return;
 	memcpy(pt_eng[pt_neng].p, pos, sizeof(pt_eng[0].p));
 	memcpy(pt_eng[pt_neng].back, back, sizeof(pt_eng[0].back));
@@ -712,7 +713,7 @@ void ogl_particles_draw(void)
 	float *v, (*smoke_order)[2] = NULL;
 	int i, n_smoke = 0, n_glow = 0, n_eng = 0, n_verts;
 
-	if (!ogl_particles_enabled() || (!pt_n && !pt_nheat && !pt_neng) || !pt_ready())
+	if ((!ogl_particles_enabled() && !pt_neng) || (!pt_n && !pt_nheat && !pt_neng) || !pt_ready())
 	{
 		pt_neng = 0;
 		return;

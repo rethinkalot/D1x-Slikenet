@@ -584,7 +584,10 @@ void draw_polygon_object(object *obj)
 #ifdef OGL
             // engine glow sprite: a soft orange glow at the rear of a player ship, only while it thrusts
             // (own ship: real thrust; other ships: speed, as engine_glow_value above). Idle = 0.2, so that is level 0.
-            if (obj->type == OBJ_PLAYER && obj != Viewer && !(Players[obj->id].flags & PLAYER_FLAGS_CLOAKED)) {
+            // (on with custom models, off without them, or when the host does not allow them: the glow belongs to the models)
+            if (obj->type == OBJ_PLAYER && obj != Viewer && !(Players[obj->id].flags & PLAYER_FLAGS_CLOAKED) &&
+                GameCfg.UseCustomModels &&
+                (!(Game_mode & GM_MULTI) || Newdemo_state == ND_STATE_PLAYBACK || Netgame.AllowCustomModelsTextures)) {
                 // by speed (not thrust, which is all or nothing on a key and dips at full speed), eased so it neither
                 // snaps nor flickers: dark standing still, half lit at half speed, full from MAX_VELOCITY up
                 static float eased[MAX_PLAYERS];
