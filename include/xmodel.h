@@ -25,6 +25,7 @@ void xmodel_free_gl_all();
 int xmodel_show_if_loaded(enum xmodel_type mt, int modelnum, vms_vector *pos, vms_matrix *orient, int mpcolor, g3s_lrgb *light);
 int xmodel_exists(enum xmodel_type mt, int modelnum);
 int xmodel_engine_points(int modelnum, float out[2][4]);
+int xmodel_fan_points(int modelnum, float out[2][4]);
 
 #ifdef __cplusplus
 }

@@ -589,9 +589,14 @@ void draw_polygon_object(object *obj)
                 GameCfg.UseCustomModels &&
                 (!(Game_mode & GM_MULTI) || Newdemo_state == ND_STATE_PLAYBACK || Netgame.AllowCustomModelsTextures)) {
                 // by speed (not thrust, which is all or nothing on a key and dips at full speed), eased so it neither
-                // snaps nor flickers: dark standing still, half lit at half speed, full from MAX_VELOCITY up
+                // snaps nor flickers: dark standing still, half lit at half speed, full at speed 95 and up (afterburner top speed)
                 static float eased[MAX_PLAYERS];
-                float target = f2fl(fixdiv(vm_vec_mag_quick(&obj->mtype.phys_info.velocity), MAX_VELOCITY)), k = f2fl(FrameTime) * 8;
+                float spd = f2fl(vm_vec_mag_quick(&obj->mtype.phys_info.velocity)), k = f2fl(FrameTime) * 5, target;
+                // three stages: 58 (normal top speed) is 40% bright, 76 is 65%, 95 and up is full
+                if (spd <= 58.0f) target = spd / 58.0f * 0.40f;
+                else if (spd <= 76.0f) target = 0.40f + (spd - 58.0f) / 18.0f * 0.25f;
+                else if (spd < 95.0f) target = 0.65f + (spd - 76.0f) / 19.0f * 0.35f;
+                else target = 1.0f; /* eases with a time constant of about 0.2 s, the same shape as the speed curve on your graph (63% of the way in about 11 frames) */
                 if (target > 1.0f) target = 1.0f;
                 if (k > 1.0f) k = 1.0f;
                 if (obj->id >= 0 && obj->id < MAX_PLAYERS)
@@ -604,7 +609,10 @@ void draw_polygon_object(object *obj)
                     vms_vector at;
                     float p[3], ep[2][4], gsize = f2fl(obj->size) * 0.1f;
                     float back[3] = { -f2fl(obj->orient.fvec.x), -f2fl(obj->orient.fvec.y), -f2fl(obj->orient.fvec.z) };
+                    float fan[2][4], right[3] = { f2fl(obj->orient.rvec.x) * 1.12f, f2fl(obj->orient.rvec.y) * 1.12f, f2fl(obj->orient.rvec.z) * 1.12f }; // the flat discs a little wider than tall (12%)
+                    float up[3] = { f2fl(obj->orient.uvec.x), f2fl(obj->orient.uvec.y), f2fl(obj->orient.uvec.z) };
                     int s, have = xmodel_engine_points(obj->rtype.pobj_info.model_num, ep);
+                    int have_fan = have && xmodel_fan_points(obj->rtype.pobj_info.model_num, fan);
                     for (s = 0; s < 2; s++) {
                         if (have) {
                             // the glow is as wide as the opening, and sits half its radius inside it, so a quarter sticks out
@@ -620,6 +628,19 @@ void draw_polygon_object(object *obj)
                         }
                         p[0] = f2fl(at.x); p[1] = f2fl(at.y); p[2] = f2fl(at.z);
                         ogl_particles_engine(p, back, gsize, observer_fade != GR_FADE_OFF ? level * 0.3f : level);
+                        if (have) {
+                            // the second glow: a flat disc fixed to the ship, facing straight back along the exhaust, right behind the fan
+                            // (a hair behind it), not turned toward the camera. The camera-facing glow above stays as it is.
+                            float hole = ep[s][3] > 0 ? ep[s][3] : gsize / 0.8f, dr = hole * 0.92f, dz = have_fan ? fan[s][2] - fan[s][3] * 0.04f : ep[s][2] + hole * 0.9f;
+                            if (dz < ep[s][2] + hole * 1.0f)
+                            	dz = ep[s][2] + hole * 1.0f; // never nearer the rim than a whole opening: behind the camera-facing glow (which sits half an opening in), in front of the fans
+                            float dpos[3], doff[3] = { back[0] * dr * 0.3f, back[1] * dr * 0.3f, back[2] * dr * 0.3f };
+                            vm_vec_scale_add(&at, &obj->pos, &obj->orient.rvec, fl2f(have_fan ? fan[s][0] : ep[s][0]));
+                            vm_vec_scale_add2(&at, &obj->orient.uvec, fl2f(have_fan ? fan[s][1] : ep[s][1]));
+                            vm_vec_scale_add2(&at, &obj->orient.fvec, fl2f(dz));
+                            dpos[0] = f2fl(at.x); dpos[1] = f2fl(at.y); dpos[2] = f2fl(at.z);
+                            ogl_particles_engine_disc(dpos, right, up, doff, dr, observer_fade != GR_FADE_OFF ? level * 0.3f : level);
+                        }
                     }
                 }
             }

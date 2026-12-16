@@ -28,6 +28,7 @@ void ogl_particles_trail(const float pos[3], float size);
 /* a ship's engine glow, once per frame per ship while it is drawn: pos the engine in world units, size its radius,
    level 0..1 how hard the ship is thrusting (0 draws nothing) */
 void ogl_particles_engine(const float pos[3], const float back[3], float size, float level);
+void ogl_particles_engine_disc(const float pos[3], const float right[3], const float up[3], const float off[3], float radius, float level);
 /* a missile in flight (once a frame): a thin smoke trail behind it */
 void ogl_particles_missile(int objnum, int signature, const float pos[3], float size, const float tint[3]); /* tint: the trail's colour, or NULL for grey */
 /* render_face: a lava face in view (id: segment * 6 + side; its corners in world units). Lava

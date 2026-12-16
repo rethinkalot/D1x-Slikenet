@@ -411,3 +411,42 @@ int xmodel_engine_points(int modelnum, float out[2][4]) {
 	}
 	return 1;
 }
+
+// The fan disc of each thruster: the flame face "thrust2d" of a ship mesh (the new pyro has one inside each tube). out[0] is on
+// +x, out[1] on -x: x, y, z of the middle of the face and its radius, in model units. Returns 0 when the ship has no such face.
+int xmodel_fan_points(int modelnum, float out[2][4]) {
+	int xmodelnum = xmodel_xlate(XM_POLYOBJ, modelnum);
+	if (xmodelnum == -1 || !xmodels[xmodelnum])
+		return 0;
+	render_model& rm = *(render_model *)xmodels[xmodelnum];
+	int nb = rm.m.m_textures.m_nBitmaps, found = -1;
+	for (int i = 0; i < nb; i++) {
+		const char *nm = rm.m.m_textures.m_bitmaps[i].Name();
+		if (nm && strstr(nm, "thrust2d") && rm.bmvertcount[i])
+			found = i;
+	}
+	if (found < 0)
+		return 0;
+	float sum[2][3] = { { 0, 0, 0 }, { 0, 0, 0 } };
+	int n[2] = { 0, 0 };
+	for (int v = rm.bmvertofs[found]; v < rm.bmvertofs[found] + rm.bmvertcount[found]; v++) {
+		const float *p = rm.verts[v].pos.v.vec;
+		int side = p[0] < 0;
+		sum[side][0] += p[0]; sum[side][1] += p[1]; sum[side][2] += p[2]; n[side]++;
+	}
+	if (!n[0] || !n[1])
+		return 0;
+	for (int s = 0; s < 2; s++) {
+		float rmax = 0;
+		out[s][0] = sum[s][0] / n[s]; out[s][1] = sum[s][1] / n[s]; out[s][2] = sum[s][2] / n[s];
+		for (int v = rm.bmvertofs[found]; v < rm.bmvertofs[found] + rm.bmvertcount[found]; v++) {
+			const float *p = rm.verts[v].pos.v.vec;
+			if ((p[0] < 0) != s)
+				continue;
+			float d = sqrtf((p[0] - out[s][0]) * (p[0] - out[s][0]) + (p[1] - out[s][1]) * (p[1] - out[s][1]));
+			if (d > rmax) rmax = d;
+		}
+		out[s][3] = rmax;
+	}
+	return 1;
+}

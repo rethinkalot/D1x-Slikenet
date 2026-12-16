@@ -102,8 +102,8 @@ void ogl_particles_clear(void)
 int ogl_particles_quiet;
 
 /* engine glows: made while the ships are drawn, shown and forgotten by the next ogl_particles_draw */
-#define PT_ENGINE_MAX 64
-static struct { float p[3], back[3], size, level; } pt_eng[PT_ENGINE_MAX];
+#define PT_ENGINE_MAX 128
+static struct { float p[3], back[3], right[3], up[3], off[3], size, level; int disc; } pt_eng[PT_ENGINE_MAX];
 static int pt_neng;
 
 /* back: unit vector pointing out of the engine (the way the exhaust goes), so the glow can trail along it */
@@ -116,6 +116,23 @@ void ogl_particles_engine(const float pos[3], const float back[3], float size, f
 	memcpy(pt_eng[pt_neng].back, back, sizeof(pt_eng[0].back));
 	pt_eng[pt_neng].size = size;
 	pt_eng[pt_neng].level = level > 1.0f ? 1.0f : level;
+	pt_eng[pt_neng].disc = 0;
+	pt_neng++;
+}
+
+/* the second glow of an engine: a flat disc fixed to the ship (right and up span it, so it faces straight back along the
+ * exhaust), not turned toward the camera. Round from behind, a thin edge from the side. */
+void ogl_particles_engine_disc(const float pos[3], const float right[3], const float up[3], const float off[3], float radius, float level)
+{
+	if (!ogl_fx_enhanced_allowed() || level <= 0.0f || radius <= 0.0f || pt_neng >= PT_ENGINE_MAX)
+		return;
+	memcpy(pt_eng[pt_neng].p, pos, sizeof(pt_eng[0].p));
+	memcpy(pt_eng[pt_neng].right, right, sizeof(pt_eng[0].right));
+	memcpy(pt_eng[pt_neng].up, up, sizeof(pt_eng[0].up));
+	memcpy(pt_eng[pt_neng].off, off, sizeof(pt_eng[0].off));
+	pt_eng[pt_neng].size = radius;
+	pt_eng[pt_neng].level = level > 1.0f ? 1.0f : level;
+	pt_eng[pt_neng].disc = 1;
 	pt_neng++;
 }
 
@@ -591,6 +608,7 @@ static const char *pt_fs =
 	"    if (r >= 1.0) discard;\n"
 	"    float ball = pow(1.0 - r, 1.5) * (0.75 + 0.5 * noise(v_uv * 5.0 + v_col.a * 3.0));\n"
 	"    vec3 c = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.8, 0.28), smoothstep(0.75, 0.05, r));\n"
+	"    if (v_kind > 2.5) c *= v_col.r;\n"
 	"    o = vec4(c, clamp(ball * v_col.a * 1.1, 0.0, 1.0));\n"
 	"  } else {\n"
 	/* a smoke puff: soft and round, broken up a little (alpha blended) */
@@ -675,7 +693,9 @@ static float *pt_quad(float *v, const float c[4][3], const float col[4], float k
 	float push, s;
 	if (h > size) size = h;
 	push = size > 3.0f ? size : 3.0f;
-	s = zf > push * 1.5f && !pt_nopush ? (zf - push) / zf : 1.0f;
+	if (pt_nopush == 2)
+		push = size * 0.15f; /* the fixed engine disc: pulled a little toward the eye (it was its whole size, which let it show through the hull from the front) so the fan at its own spot cannot clip it */
+	s = zf > push * 1.5f && pt_nopush != 1 ? (zf - push) / zf : 1.0f;
 	for (i = 0; i < 6; i++)
 	{
 		int k = order[i];
@@ -711,7 +731,7 @@ void ogl_particles_draw(void)
 	GLboolean depth_on, blend_on, cull_on, dmask;
 	GLint bsrc = GL_ONE, bdst = GL_ZERO;
 	float *v, (*smoke_order)[2] = NULL;
-	int i, n_smoke = 0, n_glow = 0, n_eng = 0, n_verts;
+	int i, pass, n_smoke = 0, n_glow = 0, n_eng = 0, n_disc = 0, n_verts;
 
 	if ((!ogl_particles_enabled() && !pt_neng) || (!pt_n && !pt_nheat && !pt_neng) || !pt_ready())
 	{
@@ -748,16 +768,16 @@ void ogl_particles_draw(void)
 
 	if (!pt_n && !pt_neng)
 		return;
-	if (pt_verts_cap < (pt_n + pt_neng) * 60)
+	if (pt_verts_cap < (pt_n + pt_neng * 2) * 60)
 	{
-		float *nv = (float *)realloc(pt_verts, sizeof(float) * (pt_n + pt_neng) * 60);
+		float *nv = (float *)realloc(pt_verts, sizeof(float) * (pt_n + pt_neng * 2) * 60);
 		if (!nv)
 		{
 			pt_neng = 0;
 			return;
 		}
 		pt_verts = nv;
-		pt_verts_cap = (pt_n + pt_neng) * 60;
+		pt_verts_cap = (pt_n + pt_neng * 2) * 60;
 	}
 	smoke_order = (float (*)[2])malloc(sizeof(float) * 2 * (pt_n + 1));
 	if (!smoke_order)
@@ -890,8 +910,36 @@ void ogl_particles_draw(void)
 		n_glow++;
 	}
 	/* engine glows: soft additive discs at the ships' engines, fading in with thrust */
+	for (pass = 0; pass < 2; pass++)
 	for (i = 0; i < pt_neng; i++)
 	{
+		if (pt_eng[i].disc != pass)
+			continue;
+		if (pt_eng[i].disc)
+		{
+			static const float sg[4][2] = { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } };
+			float dq[4][3], dcol[4], dlv = pt_eng[i].level, dr = pt_eng[i].size, w[3];
+			int k, c, layer;
+			/* two flat quads a little apart along the exhaust: from the side they are a thin band with real thickness, from behind
+			 * they overlap, so the disc keeps one steady flat shape and never turns into something else */
+			for (layer = 0; layer < 2; layer++)
+			{
+				for (k = 0; k < 4; k++)
+				{
+					for (c = 0; c < 3; c++)
+						w[c] = pt_eng[i].p[c] + pt_eng[i].off[c] * layer + pt_eng[i].right[c] * sg[k][0] * dr + pt_eng[i].up[c] * sg[k][1] * dr;
+					pt_to_view(w, dq[k]);
+				}
+				dcol[0] = 1.0f; dcol[1] = 1.0f; dcol[2] = 1.0f;   /* as bright as the camera-facing glow (it was 0.7, too dark) */
+				dcol[3] = (0.55f + 0.45f * dlv) * 0.85f * (dlv < 0.3f ? dlv / 0.3f : 1.0f); /* fades in from nothing over the first part, no jump */ /* 15% more see-through, as the two glows are layered */   /* more solid: it covers what is behind it */
+				pt_nopush = 2;
+				v = pt_quad(v, (const float (*)[3])dq, dcol, 3.0f);
+				pt_nopush = 0;
+				n_disc++;
+			}
+			continue;
+		}
+		{
 		float e[3], e2[3], p2[3], q[4][3], col[4], lv = pt_eng[i].level, r = pt_eng[i].size * (0.7f + 0.5f * lv);
 		float tx, ty, dl, dn, ux = 1, uy = 0, s = 0, len, cx, cy, ax, ay, bx, by;
 		pt_to_view(pt_eng[i].p, e);
@@ -911,11 +959,12 @@ void ogl_particles_draw(void)
 		q[2][0] = cx + ax + bx; q[2][1] = cy + ay + by; q[2][2] = e[2];
 		q[3][0] = cx - ax + bx; q[3][1] = cy - ay + by; q[3][2] = e[2];
 		col[0] = 1.0f; col[1] = 0.32f + 0.2f * lv; col[2] = 0.1f + 0.12f * lv;   /* red-orange, a little lighter as it burns harder */
-		col[3] = lv * lv * 0.9f;
+		col[3] = lv * sqrtf(lv) * 0.77f; /* 15% more see-through than 0.9, as the two glows are layered */
 		pt_nopush = 1;
 		v = pt_quad(v, (const float (*)[3])q, col, 2.0f);
 		pt_nopush = 0;
 		n_eng++;
+		}
 	}
 	pt_neng = 0;
 	free(smoke_order);
@@ -950,6 +999,12 @@ void ogl_particles_draw(void)
 	{
 		glBlendFunc(GL_ONE, GL_ONE);
 		glDrawArrays(GL_TRIANGLES, n_smoke * 6, n_glow * 6);
+	}
+	/* the flat discs first, then the camera-facing glows added on top, so the bright yellow centre of the glow is never covered */
+	if (n_disc)
+	{
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glDrawArrays(GL_TRIANGLES, (n_smoke + n_glow + n_eng) * 6, n_disc * 6);
 	}
 	if (n_eng)
 	{
