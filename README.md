@@ -44,6 +44,8 @@ In Enter Game Address, a left click works like Enter.
 Your "SLikeNet Peer Link Success" line shows 2 seconds after a player appears and plays its own sound, slikenetmsg.wav. The chat line telling everyone else follows at 3 seconds with the same sound, and observer chat uses it too. No Player Chat Sound mutes it.
 - **New Sound for SLikeNet Peer Link and Chat Message sends at 2 and 3 seconds**
 Your "SLikeNet Peer Link Success" line plays slikenetmsg.wav 2 seconds after a player appears, and the chat line for everyone follows at 3 seconds with the same sound.
+- **Link Failure Reason In The Log**
+When a SLikeNet link fails, gamelog.txt gets one line with the real reason (no dial, no reply, no hello, full or no lane), the address and port dialled, your own port, whether you are host or joiner, and how many other players are linked.
 
 ## Running several copies on one PC
 
@@ -156,6 +158,8 @@ New command-line switches to tune the lighting: `-offlight`, `-enhlight`, `-enhs
 The 3D cockpit has scene lighting, an invulnerability glow, a see-through cloak and a cloaked cockpit view.
 - **Sprites And Depth**
 Sprites no longer fade into walls, and the SSAO effect was removed.
+- **Blue Laser Matches The Others**
+The level 3 laser now uses the same glow and whiteness recipe as the purple and green lasers, with a little more glow, so blue no longer looks flat next to them.
 
 ## Options
 
@@ -173,6 +177,8 @@ The FOV slider (90-120) is client side. In single player and co-op it goes all t
 With Enhanced Lighting Effects unticked, shots and explosions still light the walls with the game's own grey light, with just a faint tint of their colour: light blue lasers, orange-yellow vulcan and explosions, bluish spreadfire and homers, green smart missiles and a yellow flare. Bloom and the other extra effects are off. The host's Enhanced Lighting Effects switch is a permission: when the host turns it off, everyone gets this grey light, and when it is on, each player's own setting decides. Outside a netgame you keep your own setting.
 - **Bright Ships In Single Player**
 Your own ship is always drawn bright, as Bright Player Ships does in a netgame. You see it with the chase camera.
+- **Ultra Wide FOV (-uw)**
+Add -uw to the ini, or name the exe ending in uw.exe, and FOV 90 keeps the stock vertical view at any screen width. On a 5120x1440 screen you see what Redux shows, with more at the sides. Off by default, and it changes nothing at 16:9.
 
 ## Menu Options
 
