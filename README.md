@@ -138,7 +138,7 @@ The stock laser 3 bolt is a pale blue that washed out to white. It is now drawn 
 - **Chase Camera Cheat**
 Type byebyemonkey in single player for a chase camera 15 units behind your ship. Rear view puts it in front looking back, and F3 still cycles cockpit, status bar and full screen HUD. It switches off while you are dead, in the end sequence and while recording a demo.
 - **Engine Glow**
-Ships show two red-orange glows at their thrusters, placed from the ship model. They brighten with speed and stay round from every angle. They are always on with custom models, whatever the particles option says, and off without custom models.
+Each thruster glows twice: a round fireball that always faces you, and a flat disc fixed right behind the fan. Both are placed from the ship model, fade in and out smoothly, and brighten by speed in three stages: 40% at 58, 65% at 76 and full at 95. They are always on with custom models, whatever the particles option says, and off without custom models.
 
 ## OpenGL
 
@@ -205,6 +205,8 @@ The Pyro ship has a new model, in the new ZMODEL2.DXA.
 XTEXTURES is rebuilt from the loose XTexturesD1 folder. XMODEL has darker engine fans, and the second pyro ship is now XGxMODEL.
 - **Muzzle Flash Fade**
 The red muzzle flash textures fade smoothly now instead of showing hard red blobs or a black outline over ships.
+- **Second Pyro Tips**
+The gun tips of the second pyro are now dark grey, no longer flat black.
 
 ## BugFixes
 
