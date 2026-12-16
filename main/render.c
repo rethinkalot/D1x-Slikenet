@@ -124,6 +124,8 @@ static fix render_fov_zoom(void)
 	float aspect = 16.0f / 9.0f, h, v;
 	if (grd_curscreen && grd_curscreen->sc_w > 0 && grd_curscreen->sc_h > 0)
 		aspect = (float)grd_curscreen->sc_w / (float)grd_curscreen->sc_h;
+	if (GameArg.GfxUltraWide)
+		aspect = 16.0f / 9.0f; // the vertical view stays what 16:9 gives (stock), so a wider screen shows more at the sides, as in Redux
 	h = (float)game_fov() * 3.14159265f / 180.0f;
 	v = 2.0f * atanf(tanf(h * 0.5f) / aspect);
 	return fl2f(tanf(v * 0.5f));

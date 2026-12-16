@@ -179,7 +179,7 @@ static fix64 Weapon_fx_checked;
 // Enhanced Lighting ON: the lasers keep the look RETHINK approved while their lights-off look got brighter
 // (core, white and vividness in percent, as the on_core on_white on_vivid columns of weapon_fx.cfg)
 static const struct { int id; float core, white, vivid; } Weapon_fx_on_defaults[] = {
-	{ LASER_ID_L1, 154, 28, 0 }, { LASER_ID_L2, 154, 35, 0 }, { LASER_ID_L3, 320, 90, 70 }, { LASER_ID_L4, 154, 32, 0 },
+	{ LASER_ID_L1, 154, 28, 0 }, { LASER_ID_L2, 154, 35, 0 }, { LASER_ID_L3, 154, 35, 0 }, { LASER_ID_L4, 154, 32, 0 },
 };
 
 static const struct { const char *name; int id; int r, g, b; float light, radius, glow, core, white, vivid; } Weapon_fx_defaults[] = {
@@ -188,7 +188,7 @@ static const struct { const char *name; int id; int r, g, b; float light, radius
 	{ "flare",               FLARE_ID,                    255, 249, 240,    100,  120,    50,   25,  30 }, // warm white (was a strong yellow), reaching wider
 	{ "laser1",              LASER_ID_L1,                  -1,   0,   0,     40,  120,    17,  275,  45,  60 }, // lights off: more core, whiter, vivid; the on values are pinned below
 	{ "laser2",              LASER_ID_L2,                  -1,   0,   0,     40,  70,    17,  275,  57,  60 },
-	{ "laser3",              LASER_ID_L3,                  -1,   0,   0,     40,  70,    17,  300,  85, 140 }, // vivid: stock flat bolt washed out to white
+	{ "laser3",              LASER_ID_L3,                  -1,   0,   0,     40,  70,    25,  275,  57,  60 }, // vivid: stock flat bolt washed out to white
 	{ "laser4",              LASER_ID_L4,                  -1,   0,   0,     40,  40,    17,  275,  50,  60 },
 	{ "vulcan",              VULCAN_ID,                   255, 179,  67,    125,  160,    30,   50,  10 },
 	{ "spreadfire",          SPREADFIRE_ID,                42,  39, 255,     140,  70,    40,   60,  20 },

@@ -3994,6 +3994,18 @@ static int net_udp_slikenet_report_failure(int pnum, const char *reason, int oth
             snprintf(full, sizeof(full), "SLikeNet: successful link to host: %c%c%s did not answer", CC_COLOR, red, name);
     }
     HUD_init_message_literal(HM_MULTI, full);
+    // The gamelog gets the real reason and where this PC dialled, so a failed link can be told apart:
+    // port closed (no reply), wrong port, no SLikeNet on the other side, version mismatch (no hello)
+    {
+        struct sockaddr_in *sin = (struct sockaddr_in *)&Netgame.players[pnum].protocol.udp.addr;
+        unsigned my_port = 0, d1, d2, d3, d4;
+
+        slikenet_get_stats(&my_port, &d1, &d2, &d3, &d4);
+        con_printf(CON_URGENT, "SLikeNet link to %s failed: reason \"%s\", address %s:%u, my port %u, link state %d, I am the %s, other players linked %d, not linked %d\n",
+            Players[pnum].callsign, reason, inet_ntoa(sin->sin_addr), (unsigned)ntohs(sin->sin_port), my_port,
+            slikenet_peer_state(&Netgame.players[pnum].protocol.udp.addr, sizeof(struct _sockaddr)),
+            multi_i_am_master() ? "host" : "joiner", others_linked, others_total);
+    }
     // Everyone's chat (sender in front), only when it is clearly the other player: "jediluke: diablo did not answer".
     // When the fault is this PC, or unclear, nobody else is told: it is not their problem and nobody is sure.
     (void)gchat;

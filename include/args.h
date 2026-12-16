@@ -106,6 +106,7 @@ typedef struct Arg
 	int GfxSpec;
 	int GfxNoSoft;
 	int GfxSoftFade; // -softfade <n>: sprites fade out within n/10 units of a wall (0 = no fade, the default)
+	int GfxUltraWide; // -uw, or an exe named *uw.exe: FOV 90 keeps the stock vertical view at any screen width (as Redux)
 	int GfxShotLight;
 	int GfxLampGlow;
 	int GfxLaserCore;

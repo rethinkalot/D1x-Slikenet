@@ -242,6 +242,9 @@ void ReadCmdArgs(void)
 	if (GameArg.GfxSpec < 0) GameArg.GfxSpec = 0;
 	if (GameArg.GfxSpec > 300) GameArg.GfxSpec = 300;
 	GameArg.GfxNoSoft 		= FindArg("-nosoft");
+	// Ultra wide: -uw, or the exe is named ...uw.exe (D1x-Redux-GL-SLikeNet1.2uw.exe)
+	GameArg.GfxUltraWide 		= FindArg("-uw") ||
+		(Num_args > 0 && strlen(Args[0]) >= 6 && !d_stricmp(Args[0] + strlen(Args[0]) - 6, "uw.exe"));
 	GameArg.GfxSoftFade 		= get_int_arg("-softfade", 0);
 	if (GameArg.GfxSoftFade < 0) GameArg.GfxSoftFade = 0;
 	if (GameArg.GfxSoftFade > 200) GameArg.GfxSoftFade = 200;
