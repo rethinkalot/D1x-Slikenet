@@ -902,7 +902,7 @@ void ogl_particles_draw(void)
 		dn = sqrtf(dl * dl + (e2[2] - e[2]) * (e2[2] - e[2]));
 		if (dl > 1e-5f && dn > 1e-5f) { ux = tx / dl; uy = ty / dl; s = dl / dn; }   /* s: 0 looking along the exhaust, 1 from the side */
 		/* a round glow from behind, trailing out of the engine as the view turns to the side, longer the harder it burns */
-		len = r * (1.0f + 1.2f * s * lv);
+		len = r; /* round from every angle: no trail (the stretch along the exhaust was 1.0 + 1.2 * s * lv) */
 		cx = e[0] + ux * (len - r) * sx; cy = e[1] + uy * (len - r) * sy;
 		ax = ux * len * sx; ay = uy * len * sy; bx = -uy * r * sx; by = ux * r * sy;
 		q[0][0] = cx - ax - bx; q[0][1] = cy - ay - by; q[0][2] = e[2];
