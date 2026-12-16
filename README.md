@@ -138,7 +138,7 @@ The stock laser 3 bolt is a pale blue that washed out to white. It is now drawn 
 - **Chase Camera Cheat**
 Type byebyemonkey in single player for a chase camera 15 units behind your ship. Rear view puts it in front looking back, and F3 still cycles cockpit, status bar and full screen HUD. It switches off while you are dead, in the end sequence and while recording a demo.
 - **Engine Glow**
-Ships show two red-orange glows at their thrusters, placed from the ship model. They brighten with speed and trail out behind the nozzle when seen from the side.
+Ships show two red-orange glows at their thrusters, placed from the ship model. They brighten with speed and stay round from every angle.
 
 ## OpenGL
 
