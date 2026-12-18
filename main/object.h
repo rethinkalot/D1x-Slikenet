@@ -390,7 +390,11 @@ void spectate_start(void);
 void spectate_cycle(int dir);
 void chasecam_toggle(void);	// "byebyemonkey": single player chase camera on/off
 int chasecam_active(void);	// true while the chase camera is the viewer
-void chasecam_update(void);	// once per frame, before rendering
+void chasecam_update(void);
+int chasecam_reticle_drop(int canvas_h);	// pixels the reticle sits lower in the chase view (0 in any other view)
+int chasecam_available(void);	// F3 can offer the chase camera: single player, playing normally
+int chasecam_on(void);		// the chase camera is switched on (it may not be the viewer at this moment)
+void chasecam_set(int on);	// switch it on or off without a message (the F3 cycle)	// once per frame, before rendering
 extern int Player_fired_laser_this_frame;
 
 /*

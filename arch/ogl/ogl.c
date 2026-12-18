@@ -471,6 +471,7 @@ GLfloat *circle_array_init_2(int nsides, float xsc, float xo, float ysc, float y
 	return vertex_array;
 }
 
+int ogl_reticle_dy = 0; // set by show_reticle (gauges.c): pixels to draw the reticle lower
 void ogl_draw_vertex_reticle(int cross,int primary,int secondary,int color,int alpha,int size_offs)
 {
 	int size=270+(size_offs*20), i;
@@ -549,7 +550,7 @@ void ogl_draw_vertex_reticle(int cross,int primary,int secondary,int color,int a
 	primary_lca[1][3] = primary_lca[1][7] = primary_lca[0][11] = primary_lca[0][15] = ret_dark_rgba[3];
 
 	glPushMatrix();
-	glTranslatef((grd_curcanv->cv_bitmap.bm_w/2+grd_curcanv->cv_bitmap.bm_x)/(float)last_width,1.0-(grd_curcanv->cv_bitmap.bm_h/2+grd_curcanv->cv_bitmap.bm_y)/(float)last_height,0);
+	glTranslatef((grd_curcanv->cv_bitmap.bm_w/2+grd_curcanv->cv_bitmap.bm_x)/(float)last_width,1.0-(grd_curcanv->cv_bitmap.bm_h/2+grd_curcanv->cv_bitmap.bm_y+ogl_reticle_dy)/(float)last_height,0);
 
 	if (scale >= 1)
 	{

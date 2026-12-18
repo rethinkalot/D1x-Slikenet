@@ -392,7 +392,7 @@ static int observer_ship_fade(object *obj)
 {
     int spectating = Spectating && Player_exploded && Viewer == Dead_player_camera;
 
-    if (obj->type != OBJ_PLAYER || !(is_observer() || spectating))
+    if (obj->type != OBJ_PLAYER || !(is_observer() || spectating || chasecam_active()))
         return GR_FADE_OFF;
 
     int base = 0;
@@ -421,6 +421,10 @@ static int observer_ship_fade(object *obj)
             if (nearest)
                 base = CLOAKED_FADE_LEVEL * 2 / 3;
         }
+    } else if (chasecam_active()) {
+        // the chase camera sees your own ship the way an observer sees the ship it watches
+        if (obj == ConsoleObject)
+            base = CLOAKED_FADE_LEVEL * 2 / 3;
     } else if (Obs_at_distance && is_observing_player() && Players[Current_obs_player].objnum == obj - Objects)
         base = CLOAKED_FADE_LEVEL * 2 / 3;
 
@@ -1773,6 +1777,33 @@ int chasecam_active(void)
     return Viewer == &Chase_camera;
 }
 
+// The chase camera sits 4 units above the line the lasers fly along, so the far end of the lasers lands below the screen
+// centre. The reticle drops to where that line is 60 units ahead of the ship (half the screen height is tan(vertical FOV / 2)).
+extern fix Render_zoom;
+int chasecam_reticle_drop(int canvas_h)
+{
+    float back = PlayerCfg.ObsIncreaseThirdPersonDist[get_observer_game_mode()] ? 30.0f : 20.0f;
+
+    if (!chasecam_active() || Rear_view || Render_zoom <= 0)
+        return 0;
+    return (int)(canvas_h * 0.5f * (4.0f / (back + 60.0f)) / f2fl(Render_zoom));
+}
+
+int chasecam_available(void)
+{
+    return !(Game_mode & GM_MULTI) && Newdemo_state == ND_STATE_NORMAL && !Player_is_dead && !Endlevel_sequence;
+}
+
+int chasecam_on(void)
+{
+    return Chase_cam_on;
+}
+
+void chasecam_set(int on)
+{
+    Chase_cam_on = on != 0;
+}
+
 void chasecam_toggle(void)
 {
     Chase_cam_on = !Chase_cam_on;
@@ -1796,7 +1827,11 @@ void chasecam_update(void)
         return;
 
     // rear view: the camera goes in front of the ship and looks back at it
-    vm_vec_copy_scale(&back, &t->orient.fvec, Rear_view ? F1_0 * 15 : -F1_0 * 15);
+    // the observer's third person distance: 20 units back, 30 with "Increase third person distance"
+    {
+        fix d = F1_0 * (PlayerCfg.ObsIncreaseThirdPersonDist[get_observer_game_mode()] ? 30 : 20);
+        vm_vec_copy_scale(&back, &t->orient.fvec, Rear_view ? d : -d);
+    }
     vm_vec_scale_add2(&back, &t->orient.uvec, F1_0 * 4);
     vm_vec_add(&p1, &t->pos, &back);
 

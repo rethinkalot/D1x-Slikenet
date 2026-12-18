@@ -665,7 +665,7 @@ int ogl_init_window(int x, int y)
 	if (gl_initialized)
 		ogl_smash_texture_list_internal();//if we are or were fullscreen, changing vid mode will invalidate current textures
 
-	SDL_WM_SetCaption(DESCENT_VERSION, "Descent");
+	SDL_WM_SetCaption(DESCENT_WINDOW_TITLE, "Descent");
 	SDL_Surface *icon = SDL_LoadBMP( "d1x-redux.bmp" );
 	if (icon) {
 		SDL_WM_SetIcon( icon, NULL );

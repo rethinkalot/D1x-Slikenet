@@ -101,10 +101,12 @@ static void light_color_vivid(float col[3], float k)
 #define WFX_DEFAULT    (MAX_WEAPON_TYPES + 1)
 
 #define WFX_HIT_BASE   (MAX_WEAPON_TYPES + 2)   // then one slot per weapon: the look of that weapon's hit explosion
-static weapon_fx Weapon_fx[MAX_WEAPON_TYPES * 2 + 2];
+#define WFX_MUZZLE     (MAX_WEAPON_TYPES * 2 + 2)   // the last slot: the muzzle flash of any weapon (white by default), apart from explosions
+static weapon_fx Weapon_fx[MAX_WEAPON_TYPES * 2 + 3];
 static unsigned char Weapon_fx_hit_cfg[MAX_WEAPON_TYPES]; // 1 = the cfg file has its own "<weapon>_hit" line
 int Explosion_weapon = -1;
 int Explosion_muzzle;
+static unsigned char Explosion_flash[MAX_OBJECTS];         // 1 = this explosion object is a weapon's muzzle flash
 static short Explosion_src[MAX_OBJECTS];                  // weapon id + 1 behind each explosion object, 0 = none
 
 static PHYSFS_sint64 Weapon_fx_mtime; // (set properly below)
@@ -158,6 +160,7 @@ void explosion_note_source(int objnum)
 {
 	if (objnum >= 0 && objnum < MAX_OBJECTS)
 		Explosion_src[objnum] = (short)(Explosion_weapon + 1);
+		Explosion_flash[objnum] = Explosion_muzzle != 0;
 }
 
 // Hit explosions take the colour of the weapon that made them (RETHINK's picks); every other value
@@ -201,6 +204,7 @@ static const struct { const char *name; int id; int r, g, b; float light, radius
 	{ "mega",                MEGA_ID,                      -1,   0,   0,     20,  100,    15,  100,  35 },
 	{ "proximity",           PROXIMITY_ID,                255,  71,  76,     30,  80,    40,   30,  35 },
 	{ "explosions",          WFX_EXPLOSIONS,              127,  43,  10,     40,  170,   100,  70,  20 },
+	{ "muzzle",              WFX_MUZZLE,                  255, 249, 240,     40,  170,   100,  70,  20 }, // a ship shooting: white
 	{ "default",             WFX_DEFAULT,                  -1,   0,   0,     50,  100,    20,   30,  35 },
 };
 #define N_WEAPON_FX_DEFAULTS ((int)(sizeof(Weapon_fx_defaults) / sizeof(Weapon_fx_defaults[0])))
@@ -417,6 +421,8 @@ const weapon_fx *weapon_fx_get(const object *obj)
 	if (obj->type == OBJ_FIREBALL)
 	{
 		int src = (obj - Objects >= 0 && obj - Objects < MAX_OBJECTS) ? Explosion_src[obj - Objects] - 1 : -1;
+		if (obj - Objects >= 0 && obj - Objects < MAX_OBJECTS && Explosion_flash[obj - Objects] && Weapon_fx[WFX_MUZZLE].set)
+			return &Weapon_fx[WFX_MUZZLE]; // a ship shooting: its own light, not the explosion colour
 		if (src >= 0 && src < MAX_WEAPON_TYPES && Weapon_fx[WFX_HIT_BASE + src].set)
 			return &Weapon_fx[WFX_HIT_BASE + src];
 		return &Weapon_fx[WFX_EXPLOSIONS];

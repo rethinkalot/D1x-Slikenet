@@ -2273,6 +2273,9 @@ static const xy primary_offsets[4] = 	{ {-30,14}, {-16,6},	{-15,6}, {-8, 2} };
 static const xy secondary_offsets[4] =	{ {-24,2},	{-12,0}, {-12,1}, {-6,-2} };
 
 //draw the reticle
+#ifdef OGL
+extern int ogl_reticle_dy; // ogl.c: the vertex reticle's shift down, in pixels
+#endif
 void show_reticle(int reticle_type, int secondary_display)
 {
     int pnum = get_pnum_for_hud();
@@ -2284,6 +2287,13 @@ void show_reticle(int reticle_type, int secondary_display)
 
     x = grd_curcanv->cv_bitmap.bm_w/2;
     y = grd_curcanv->cv_bitmap.bm_h/2;
+    {
+        int drop = chasecam_reticle_drop(grd_curcanv->cv_bitmap.bm_h); // the chase view: the reticle sits where the lasers end up
+        y += drop;
+#ifdef OGL
+        ogl_reticle_dy = drop;
+#endif
+    }
     size = (grd_curcanv->cv_bitmap.bm_h / (32-(PlayerCfg.ReticleSize*4)));
 
     laser_ready = allowed_to_fire_laser();

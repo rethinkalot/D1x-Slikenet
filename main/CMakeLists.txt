@@ -99,6 +99,7 @@ if(UDP)
     target_sources(d1x-redux PRIVATE
         net_udp.c
         net_udp_socket.c
+        upnp.c
         net_udp_ui.c
         slikenet_bridge.cpp
         )

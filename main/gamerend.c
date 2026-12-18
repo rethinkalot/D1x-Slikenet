@@ -670,6 +670,24 @@ void toggle_cockpit()
 	if (Rear_view || Player_is_dead)
 		return;
 
+	// Single player: the chase camera is the last step before the full screen HUD (3D cockpit -> chase camera -> full screen),
+	// and leaving it goes on to the first cockpit. Same as typing "byebyemonkey".
+	if (!vrsys_active() && chasecam_available())
+	{
+		if (chasecam_on() && PlayerCfg.PreferredCockpitMode == CM_FULL_SCREEN)
+			chasecam_set(0);
+		else if (!chasecam_on() && (PlayerCfg.PreferredCockpitMode == CM_MODEL_3D ||
+			(PlayerCfg.PreferredCockpitMode == CM_STATUS_BAR && !cockpit3d_available())))
+		{
+			chasecam_set(1);
+			select_cockpit(CM_FULL_SCREEN);
+			HUD_clear_messages();
+			PlayerCfg.PreferredCockpitMode = CM_FULL_SCREEN;
+			write_player_file();
+			return;
+		}
+	}
+
 	// -OpenVR: no 2D cockpit in the headset. F3 swaps between the 3D cockpit
 	// and the full screen HUD only (see init_cockpit).
 	if (vrsys_active())

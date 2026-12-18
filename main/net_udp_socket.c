@@ -7,6 +7,7 @@
 #include "timer.h"
 #include "console.h"
 #include "slikenet_bridge.h"
+#include "upnp.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -345,6 +346,7 @@ int udp_open_socket(int socknum, int port)
             {
                 UDP_Socket[0] = slikenet_get_socket();
                 UDP_Socket0_shared = 1;
+				upnp_open_port(port);
                 con_printf(CON_NET_STATUS, "\033[32mSLikeNet Telemetry Active\033[0m\n");
                 con_printf(CON_NET_STATUS,
                     "\033[32mSLikeNet is ACTIVE on %s:%d\033[0m\n",
@@ -394,6 +396,9 @@ int udp_general_packet_ready(int socknum)
 {
     fd_set set;
     struct timeval timeout = { 0, 0 };
+
+	if (socknum == 0)
+		upnp_poll();
 
     if (socknum < 0 || socknum >= 3 || UDP_Socket[socknum] == -1)
         return 0;
