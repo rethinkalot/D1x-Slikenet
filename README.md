@@ -81,6 +81,8 @@ The OBSERVERS list and streaks sit above the FPS line in every view, live and in
 Observers now get the host's ping table, so with F6 network stats and the kill list on, the kill list shows real pings instead of 0. In a normal game they are from the followed player's point of view; with Retro Protocol they are the host's ping to each player.
 - **Observer Chat Message SLikeNet Message Sound Included in D1-SFX.DXA**
 Observer chat plays the slikenetmsg.wav sound, which comes in D1-SFX.DXA as well as XTEXTURES.DXA.
+- **Outline Through Walls (F4)**
+Press F4 as an observer or in a demo to see every ship as a thin outline in its own colour, even behind walls, so you can follow a fight you cannot see. Press F4 again to switch it off.
 
 ## Demos
 
@@ -99,6 +101,10 @@ Prox bombs picked up or dropped while another secondary is selected now show in 
 Effects and sound play back with the demo, and you can switch views, fly free, use a chase cam and see the ghost status bar. Your own demo binds work, FOV stops at 110, and a demo holds at its end instead of closing. Several playback crashes are fixed.
 - **Pickup Lines Left Out Of Demos**
 New demos no longer save weapon pickup and weapon select messages, so another ship's view stops showing the recorder's pickups. Older demos still show them.
+- **Flash And Lock Tone Only For The Player You Watch**
+Screen flashes in a demo now show only when you watch a player in first person, and only that player's flashes. The homing lock tone plays only for the ship the camera is in.
+- **Demo Restart And Jump To End**
+Ctrl+Rewind restarts the demo and Ctrl+Fast Forward jumps to the end. Free flight keys always work, even while the demo is paused.
 
 ## HUD and options
 
@@ -123,6 +129,8 @@ A host option, and a Misc option for single player, that turns the Vulcan cannon
 The D1 Models-Textures pack now carries the Gauss art: the gauge21b HUD icon and 16-frame pickup sprite in XTEXTURES.DXA, the 3D pickup model in XPOWERUPS.DXA, and the gauss.wav firing sound, a new recording, in XHDSOUNDS.DXA. The Gauss art shows even with custom textures off.
 - **960x540 Default Resolution**
 Fresh installs now start at 960x540 (16:9) instead of the old 640x480, and so does the Default answer when the game asks about a too-big resolution at startup. Your saved resolution in descent.cfg is kept as it is.
+- **Weapon Boxes Let A Custom HUD Show Through**
+The weapon picture boxes no longer draw a black backing, so a custom 2D cockpit is seen behind them.
 
 ## Features
 
@@ -148,6 +156,8 @@ The stock laser 3 bolt is a pale blue that washed out to white. It is now drawn 
 Type byebyemonkey in single player for a chase camera 15 units behind your ship. Rear view puts it in front looking back, and F3 still cycles cockpit, status bar and full screen HUD. It switches off while you are dead, in the end sequence and while recording a demo.
 - **Engine Glow**
 Each thruster glows twice: a round fireball that always faces you, and a flat disc fixed right behind the fan. Both are placed from the ship model, fade in and out smoothly, and brighten by speed in three stages: 40% at 58, 65% at 76 and full at 95. They are always on with custom models, whatever the particles option says, and off without custom models.
+- **Steadier Frame Rate**
+Vsync is off and the particle shaders are warmed up at start, so the first explosions in a fight no longer hitch.
 
 ## OpenGL
 
@@ -306,6 +316,10 @@ The player cards at the top of a watched demo show each player's own name. Some 
 In a recorded demo, every player's ship now shows its own colors and textures. Before, one ship could be drawn flat blue.
 - **Print Screen Takes A Screenshot Again**
 Print Screen is no longer ignored. It takes the game's own screenshot once per press, as it originally did.
+- **Hits Land On The Hull**
+Sparks and explosions from confirmed hits now appear on the real ship hull instead of the invisible bubble around it. The hitbox did not change.
+- **Hits Confirmed By The Victim Flash Through Walls**
+A hit the victim confirmed with a clang now flashes through walls for observers and demo viewers. Shots that only touch the bubble show nothing.
 
 ## For testers
 
