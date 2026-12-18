@@ -153,6 +153,7 @@ void newdemo_record_sound_once(int n); /* already defined above */
 void newdemo_record_player_stats(int a,int b,int c) { if (nd2_selected) newdemo2_record_player_stats(a,b,c); }
 void newdemo_object_move_all(void) { if (nd2_selected) newdemo2_object_move_all(); else newdemo_v1_object_move_all(); }
 int newdemo_is_dem2_playback(void) { return Newdemo_state == ND_STATE_PLAYBACK && nd2_selected; }
+int newdemo_is_dem2_recording(void) { return Newdemo_state == ND_STATE_RECORDING && nd2_selected; }
 void newdemo_playback_one_frame(void) {
 	if (nd2_selected) newdemo2_playback_one_frame(); else newdemo_v1_playback_one_frame(); }
 void newdemo_goto_end(int a) { if (nd2_selected) newdemo2_goto_end(a); else newdemo_v1_goto_end(a); }

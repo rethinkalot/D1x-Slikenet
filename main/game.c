@@ -480,6 +480,41 @@ void menu_frame_delay(void)
 	timer_delay2(100);
 }
 
+// -fpslog: once a second a line with the average frame rate, the slowest frame and what was on screen; and at once, a line for every
+// frame slower than 22 ms (about 45 fps) or twice the second's average, with the same facts. Goes to the console and gamelog.txt.
+extern int ogl_particles_count(void);
+extern int ogl_fx_light_count(void);
+extern int N_render_segs;
+static void fpslog_frame(void)
+{
+	static double sum, worst, spike_second;
+	static int frames, spikes;
+	static fix64 second_start;
+	double ms = f2fl(FrameTime) * 1000.0, avg;
+
+	if (!GameArg.FpsLog)
+		return;
+	sum += ms;
+	frames++;
+	if (ms > worst)
+		worst = ms;
+	avg = frames > 1 ? (sum - ms) / (frames - 1) : ms;
+	if ((ms > 22.0 || ms > avg * 2.0) && frames > 5 && spikes < 6)
+	{
+		spikes++;
+		con_printf(CON_NORMAL, "FPSLOG spike %.1f ms (avg %.1f): objects %d, segments drawn %d, particles %d, lights %d\n",
+			ms, avg, Highest_object_index, N_render_segs, ogl_particles_count(), ogl_fx_light_count());
+	}
+	if (sum >= 1000.0)
+	{
+		con_printf(CON_NORMAL, "FPSLOG %.0f fps avg, slowest frame %.1f ms, %d frames: objects %d, segments drawn %d, particles %d, lights %d\n",
+			frames * 1000.0 / sum, worst, frames, Highest_object_index, N_render_segs, ogl_particles_count(), ogl_fx_light_count());
+		sum = worst = 0.0;
+		frames = spikes = 0;
+	}
+	(void)second_start; (void)spike_second;
+}
+
 void calc_frame_time()
 {
 	fix last_frametime = FrameTime;
@@ -604,6 +639,8 @@ void calc_frame_time()
 	// controls.c asserts it is strictly positive.
 	if (FrameTime < 1)
 		FrameTime = (last_frametime > 1 ? last_frametime : 1);
+
+	fpslog_frame();
 
 }
 

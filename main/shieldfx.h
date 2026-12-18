@@ -40,6 +40,10 @@ int shieldfx_is_local_converting(void);
 // Once per frame, before the main view renders: hands the bubbles and the
 // first-person sweep to the renderer.
 void shieldfx_frame(void);
+void observer_xray_toggle(void); // Ctrl+O: observer outline on / off
+double shieldfx_particle_time(void); // the particles' clock: stands still while a demo is paused
+void shieldfx_confirmed_hit_flash(const vms_vector *pos); // a confirmed hit (live message / demo clang) at this place, for the outline's see-through flash
+void observer_xray_draw(void);   // the outline pass (render.c, before the shield bubbles)
 
 // Alpha (0..1) of the red pulse over the cockpit ship gauge; 0 = none.
 float shieldfx_gauge_pulse(void);

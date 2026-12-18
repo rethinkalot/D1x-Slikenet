@@ -124,7 +124,7 @@ int new_player_config()
     PlayerCfg.AlphaEffects = 0;
     PlayerCfg.ShieldEffects = 1;
     memset(PlayerCfg.VRRecenterSettings, 255, sizeof(PlayerCfg.VRRecenterSettings));
-    PlayerCfg.DynLightColor = 1;
+    PlayerCfg.DynLightColor = 0;
     PlayerCfg.DisableCockpit = 0;  /* DisableCockpit */ 
     PlayerCfg.StickyRearview = 0; /* StickyRearview */
     PlayerCfg.LastInputWins = 0;
@@ -623,7 +623,7 @@ int read_player_d1x(char *filename)
                 if(!strcmp(word,"ALPHAEFFECTS"))
                     PlayerCfg.AlphaEffects = atoi(line);
                 if(!strcmp(word,"DYNLIGHTCOLOR"))
-                    PlayerCfg.DynLightColor = atoi(line);
+                    PlayerCfg.DynLightColor = atoi(line); PlayerCfg.DynLightColor = 0; /* the old coloured dynamic lighting is always off */
                 d_free(word);
                 PHYSFSX_fgets(line,50,f);
                 word=splitword(line,'=');
@@ -1572,7 +1572,7 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
             else if (!strcmp(token, "AllowPreferredColors"))
                 ng->AllowPreferredColors = strtol(value, NULL, 10);		
             else if (!strcmp(token, "AllowColoredLighting"))
-                ng->AllowColoredLighting = strtol(value, NULL, 10);			
+                ng->AllowColoredLighting = 0; /* old coloured dynamic lighting: never loaded */			
             else if (!strcmp(token, "FairColors"))
                 ng->FairColors = strtol(value, NULL, 10);	
             else if (!strcmp(token, "BlackAndWhitePyros"))

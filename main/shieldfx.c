@@ -23,8 +23,13 @@
 #include "laser.h"
 #include "playsave.h"
 #include "shieldfx.h"
+#include "fvi.h"
+#include "hudmsg.h"
+#include "gauges.h"
+#include "polyobj.h"
 #include "lighting.h"
 #include "vclip.h"
+#include "digi.h"
 #include "powerup.h"
 #include "piggy.h"
 #include "console.h"
@@ -53,8 +58,8 @@ extern g3s_lrgb compute_light_emission(int objnum); // lighting.c
 #define SPAWN_BUBBLE_START        0.25f   // starts this far into the flash (fraction of it)
 #define SPAWN_BUBBLE_GROWN        0.95f   // full size and strength by then (fraction of the flash)
 #define SPAWN_BUBBLE_SMALL        0.35f   // size it starts at (fraction of the full bubble)
-#define SPAWN_BUBBLE_HOLD         1.00f   // then holds
-#define SPAWN_BUBBLE_OUT          0.50f   // then fades out over
+#define SPAWN_BUBBLE_HOLD         0.02f   // then holds
+#define SPAWN_BUBBLE_OUT 1.18f // the sweep: starts at SPAWN_BUBBLE_HOLD, so the bubble is gone about 1.2 s after the ship appears
 #define SPAWN_BUBBLE_VISIBILITY   0.70f
 #define SETTLE_TIME               2.0     // seconds after joining/level start/respawn
 
@@ -129,6 +134,14 @@ static double now_seconds(void)
 	return (double)GameTime64 / 65536.0;
 }
 
+// The spawn-in bubble's clock: the game's, but it stands still while a demo is paused
+static double Spawn_paused_total;
+static fix64 Spawn_last_gt;
+static double spawn_now(void)
+{
+	return (double)GameTime64 / 65536.0 - Spawn_paused_total;
+}
+
 static float saturatef(float v)
 {
 	return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
@@ -171,7 +184,10 @@ static void reset_player_visuals(shield_player *sp)
 void shieldfx_reset(void)
 {
 	int i;
-	double spawned[MAX_PLAYERS], now = now_seconds();
+	double spawned[MAX_PLAYERS], now;
+	int clock_changed = Spawn_paused_total != 0.0; // the clock is about to start over: old stamps mean nothing
+	Spawn_paused_total = 0.0;
+	now = spawn_now();
 	// a ship that has just appeared keeps its spawn-in bubble: at a new level the reset (in
 	// the first frame drawn) can come just after the ship appeared
 	for (i = 0; i < MAX_PLAYERS; i++)
@@ -182,7 +198,7 @@ void shieldfx_reset(void)
 	for (i = 0; i < MAX_PLAYERS; i++)
 	{
 		Shield_players[i].signature = -1;
-		Shield_players[i].spawned_at = now >= spawned[i] && now - spawned[i] < 1.0 ? spawned[i] : -100.0;
+		Shield_players[i].spawned_at = !clock_changed && now >= spawned[i] && now - spawned[i] < 1.0 ? spawned[i] : -100.0;
 		reset_player_visuals(&Shield_players[i]);
 	}
 	memset(&First_person, 0, sizeof(First_person));
@@ -203,7 +219,7 @@ void shieldfx_player_spawned(object *playerobj)
 #endif
 	if (pnum < 0 || pnum >= MAX_PLAYERS || !enhanced_lighting_effects_on())
 		return;
-	Shield_players[pnum].spawned_at = now_seconds();
+	Shield_players[pnum].spawned_at = spawn_now();
 }
 
 void shieldfx_local_converting(void)
@@ -405,7 +421,7 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 	float hp, critical, invul_fade, activation_fade, restart_age, restart_fade, collapse_age, collapse_fade;
 	float age, impact_fade, fraction, expiry = 0.0f, radius;
 	int invulnerable, invul_ending, destabilizing, restarting, collapsing, spawning, i;
-	float spawn_age, spawn_in, spawn_visibility = 0.0f, spawn_size = 1.0f;
+	float spawn_age, spawn_in, spawn_out_time = 1.0f, spawn_visibility = 0.0f, spawn_size = 1.0f, spawn_out = 0.0f;
 	RT_ShieldBubble *bubble;
 
 	// (Single player does not mark the local pilot as connected.)
@@ -427,6 +443,9 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 	{
 		sp->signature = obj->signature;
 		reset_player_visuals(sp);
+		// A demo does not replay the appearance event: a ship that shows up on screen in a playback (demo start, or back from dead) gets its spawn-in bubble here
+		if (Newdemo_state == ND_STATE_PLAYBACK && enhanced_lighting_effects_on())
+			sp->spawned_at = spawn_now();
 	}
 	if (Players[pnum].flags & PLAYER_FLAGS_CLOAKED)
 		return;
@@ -535,11 +554,13 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 		float flash = f2fl(Vclip[VCLIP_PLAYER_APPEARANCE].play_time);
 		if (flash <= 0.0f || flash > 3.0f)
 			flash = 0.8f;
-		spawn_age = (float)(now - sp->spawned_at) - flash * SPAWN_BUBBLE_START;
-		spawn_in = flash * (SPAWN_BUBBLE_GROWN - SPAWN_BUBBLE_START);
+		// Whole when the ship appears; the sweep starts 0.02 s in and ends about 1.2 s in
+		spawn_age = (float)(spawn_now() - sp->spawned_at);
+		spawn_in = 0.0f;
+		spawn_out_time = SPAWN_BUBBLE_OUT;
 	}
 	spawning = sp->spawned_at > -50.0 && spawn_age >= 0.0f &&
-		spawn_age < spawn_in + SPAWN_BUBBLE_HOLD + SPAWN_BUBBLE_OUT;
+		spawn_age < spawn_in + SPAWN_BUBBLE_HOLD + spawn_out_time;
 	if (spawning)
 	{
 		if (spawn_age < spawn_in)
@@ -550,9 +571,12 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 			spawn_visibility = SPAWN_BUBBLE_VISIBILITY * g;
 		}
 		else
-			spawn_visibility = SPAWN_BUBBLE_VISIBILITY *
-				(spawn_age < spawn_in + SPAWN_BUBBLE_HOLD ? 1.0f :
-				 1.0f - saturatef((spawn_age - spawn_in - SPAWN_BUBBLE_HOLD) / SPAWN_BUBBLE_OUT));
+		{
+			// It stays whole to the end and is swept away from the top of the bubble down to the bottom (the shutdown sweep of the shader)
+			spawn_visibility = SPAWN_BUBBLE_VISIBILITY;
+			if (spawn_age >= spawn_in + SPAWN_BUBBLE_HOLD)
+				spawn_out = saturatef((spawn_age - spawn_in - SPAWN_BUBBLE_HOLD) / spawn_out_time);
+		}
 	}
 
 	for (i = 0; i < MAX_SHIELD_IMPACTS; i++)
@@ -593,7 +617,7 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 	bubble->shutdown_fade = invul_ending ? invul_fade : collapse_fade;
 	// Seen from inside only while you are looking out of that ship: flying a
 	// guided missile, your own bubble is an ordinary one around the ship.
-	bubble->self_bubble = (pnum == Player_num && Viewer == obj) ? 1.0f : 0.0f;
+	bubble->self_bubble = (pnum == Player_num && Viewer == obj && !chasecam_active()) ? 1.0f : 0.0f; // the chase camera is outside the bubble
 	bubble->charging = sp->charge;
 
 	if (invulnerable || invul_ending)
@@ -637,6 +661,14 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 			if (bubble->visibility < spawn_visibility)
 				bubble->visibility = spawn_visibility;
 			bubble->spawning = spawn_visibility / SPAWN_BUBBLE_VISIBILITY;
+			if (spawn_out > bubble->shutdown_fade)
+				bubble->shutdown_fade = spawn_out;
+			if (spawn_out > 0.0f) // swept away from the front of the ship to the back; no hit glow on a bubble going away
+			{
+				bubble->impact_direction = RT_Vec3Fromvms_vector(&obj->orient.fvec);
+				bubble->impact_strength = 0.0f;
+				bubble->impact_fade = 0.0f;
+			}
 		}
 		bubble->invulnerable = 0.0f;
 		bubble->expiry_warning = 0.0f;
@@ -809,6 +841,189 @@ static void build_bounty_bubble(RT_ShieldEffects *fx, int pnum)
 }
 #endif
 
+// ---- Observer outline (Ctrl+O): only for live observers and demo playback, never for a player in a live game
+extern void ogl_xray_begin(float r, float g, float b, float a);
+extern void ogl_xray_end(void);
+extern void ogl_xray_star(float x, float y, float z, float size, float alpha);
+extern void ogl_particles_explosion_thru(const float pos[3], float size);
+extern void ogl_xray_redraw_begin(void);
+extern void ogl_xray_redraw_end(void);
+extern void draw_polygon_object(object *obj);
+extern void ogl_xray_hits(int n, const float hit[][4], const float centre[3], const float whit[][4]);
+static int Observer_xray;
+extern int ogl_xray_style; /* arch/ogl: 0 the solid ship, 1 a glowing line round it */
+extern int ogl_xray_skin;  /* arch/ogl: the colour skin of the ship the outline pass is drawing */
+
+void observer_xray_toggle(void)
+{
+	if (!(Newdemo_state == ND_STATE_PLAYBACK || is_observer()))
+		return;
+	// F4: on or off (one look: the solid ship with a soft glow line round it)
+	Observer_xray = !Observer_xray;
+	ogl_xray_style = 0; // the solid ship with a clean rim (the glow line was too jagged)
+	HUD_init_message(HM_MULTI, "Player outline %s.", Observer_xray ? "on" : "off");
+}
+
+// The particles' clock: the game's, but it stands still while a demo is paused (sparks, smoke and glints hold their place)
+double shieldfx_particle_time(void)
+{
+	return spawn_now();
+}
+
+
+// 1 when a wall that cannot be seen through lies between the camera and this point (a window or a grate does not count)
+static int point_behind_solid_wall(const vms_vector *pt)
+{
+	fvi_query fq;
+	fvi_info hit_data;
+	vms_vector from, to = *pt;
+	int seg, r;
+
+	if (!Viewer)
+		return 0;
+	from = Viewer->pos;
+	seg = find_point_seg(&Viewer->pos, Viewer->segnum >= 0 && Viewer->segnum <= Highest_segment_index ? Viewer->segnum : 0);
+	if (seg < 0)
+		return 1;
+	fq.p0 = &from;
+	fq.p1 = &to;
+	fq.startseg = seg;
+	fq.rad = 0;
+	fq.thisobjnum = -1;
+	fq.ignore_obj_list = NULL;
+	fq.flags = FQ_TRANSWALL;
+	r = find_vector_intersection(&fq, &hit_data);
+	return r == HIT_WALL || r == HIT_BAD_P0;
+}
+
+// 1 when a wall that cannot be seen through is between the camera and some part of this ship: only then is the ship outlined.
+// Five rays: its centre and four points round it.
+static int ship_behind_solid_wall(const object *obj)
+{
+	static const int rv[5] = { 0, 1, -1, 0, 0 }, uv[5] = { 0, 0, 0, 1, -1 };
+	int i;
+
+	for (i = 0; i < 5; i++)
+	{
+		vms_vector to = obj->pos;
+		if (rv[i])
+			vm_vec_scale_add2(&to, &obj->orient.rvec, rv[i] * fixmul(obj->size, fl2f(0.8f)));
+		if (uv[i])
+			vm_vec_scale_add2(&to, &obj->orient.uvec, uv[i] * fixmul(obj->size, fl2f(0.8f)));
+		if (point_behind_solid_wall(&to))
+			return 1;
+	}
+	return 0;
+}
+
+// Confirmed hits: the victim's game plays the clang (SOUND_PLAYER_GOT_HIT) and sends the hit flash (MULTI_CREATE_EXPLOSION2, VCLIP_PLAYER_HIT).
+// Each is noted here with where and when (a live game: from that message; a demo: from the recorded clang). A shot on a wall makes no
+// clang and no such message, so only real hits on ships are here.
+#define XRAY_HITS 16
+static struct { vms_vector pos; double at; } Xray_hit[XRAY_HITS];
+static int Xray_hit_next;
+
+void shieldfx_confirmed_hit_flash(const vms_vector *pos)
+{
+	Xray_hit[Xray_hit_next].pos = *pos;
+	Xray_hit[Xray_hit_next].at = spawn_now();
+	Xray_hit_next = (Xray_hit_next + 1) % XRAY_HITS;
+}
+
+// When a solid wall hides the confirmed hit from the camera, the hit flash's own animation (the orange ball that bursts into sparks) is
+// drawn again over the wall, where the wall is nearer.
+static void observer_xray_stars(void)
+{
+	int k;
+	const double life = f2fl(Vclip[VCLIP_PLAYER_HIT].play_time);
+
+	for (k = 0; k < XRAY_HITS; k++)
+	{
+		double age = spawn_now() - Xray_hit[k].at;
+		object tmp;
+
+		if (Xray_hit[k].at <= 0.0 || age < 0.0 || age >= life || !point_behind_solid_wall(&Xray_hit[k].pos))
+			continue;
+		memset(&tmp, 0, sizeof(tmp));
+		tmp.type = OBJ_FIREBALL;
+		tmp.id = VCLIP_PLAYER_HIT;
+		tmp.pos = Xray_hit[k].pos;
+		tmp.size = i2f(10) / 2;                       // as the game sizes it (collide.c)
+		tmp.lifeleft = fl2f((float)(life - age));
+		ogl_xray_begin(1.0f, 1.0f, 1.0f, 1.0f);       // draws only where something nearer (a wall) is in front of it
+		gr_settransblend(GR_FADE_OFF, GR_BLEND_ADDITIVE_C);
+		draw_vclip_object(&tmp, tmp.lifeleft, 0, VCLIP_PLAYER_HIT);
+		gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
+		ogl_xray_end();
+	}
+}
+
+// Every ship that is behind a wall gets its shape in its player's colour
+void observer_xray_draw(void)
+{
+#ifdef OGL
+	int i;
+	const rgb *saved = selected_player_rgb;
+	g3s_lrgb light;
+
+	if (!Observer_xray || !(Newdemo_state == ND_STATE_PLAYBACK || is_observer()) || Endlevel_sequence)
+		return;
+	light.r = light.g = light.b = F1_0;
+	selected_player_rgb = player_rgb_alt; // the alternate colour scheme
+	for (i = 0; i <= Highest_object_index; i++)
+	{
+		object *obj = &Objects[i];
+		int color;
+
+		if (obj->type != OBJ_PLAYER || obj == Viewer || obj->render_type != RT_POLYOBJ ||
+		    (Viewer && vm_vec_dist_quick(&obj->pos, &Viewer->pos) < obj->size * 2)) // the ship the camera is in (first person) is not outlined
+			continue;
+		if (!ship_behind_solid_wall(obj))
+			continue; // in plain view, or only behind a window or grate: no outline
+		color = get_color_for_player(obj->id, 0);
+		if (color < 0 || color >= 8)
+			color = 0;
+		{
+			// where this ship was hit in the last 3 seconds, as directions in view space
+			float hit[4][4], whit[4][4], centre[3];
+			int nh = 0, k;
+			g3s_point cp;
+			g3_rotate_point(&cp, &obj->pos);
+			centre[0] = f2fl(cp.p3_vec.x); centre[1] = f2fl(cp.p3_vec.y); centre[2] = f2fl(cp.p3_vec.z);
+			for (k = 0; k < MAX_SHIELD_IMPACTS && nh < 4; k++)
+			{
+				const shield_impact *im = &Impacts[k];
+				double age = now_seconds() - im->started;
+				vms_vector wd, vd;
+				if (im->started <= 0.0 || im->pnum != obj->id || im->signature != obj->signature || age < 0.0 || age > 3.0)
+					continue;
+				wd.x = fl2f(im->dir[0]); wd.y = fl2f(im->dir[1]); wd.z = fl2f(im->dir[2]);
+				g3_rotate_delta_vec(&vd, &wd);
+				hit[nh][0] = f2fl(vd.x); hit[nh][1] = f2fl(vd.y); hit[nh][2] = f2fl(vd.z);
+				hit[nh][3] = (float)(1.0 - age / 3.0);
+				whit[nh][0] = im->dir[0]; whit[nh][1] = im->dir[1]; whit[nh][2] = im->dir[2]; whit[nh][3] = hit[nh][3];
+				nh++;
+			}
+			ogl_xray_hits(0, (const float (*)[4])hit, centre, (const float (*)[4])whit); /* no red tint: the hits show as star glints below */
+		}
+		ogl_xray_begin(selected_player_rgb[color].r / 63.0f, selected_player_rgb[color].g / 63.0f, selected_player_rgb[color].b / 63.0f, 0.6f);
+		{
+			int skin = color; // the player's colour (1-8 as 0-7), or the colour test's
+			bitmap_index *alt = skin >= 0 && skin < 8 ? multi_player_textures[skin] : NULL;
+			ogl_xray_skin = skin;
+			draw_polygon_model(&obj->pos, &obj->orient, obj->rtype.pobj_info.anim_angles, obj->rtype.pobj_info.model_num, 0, light, NULL, alt);
+		}
+		ogl_xray_end();
+		ogl_xray_skin = -1;
+		ogl_xray_redraw_begin();
+		draw_polygon_object(obj); // the ship over its own tint: only what a wall hides stays outlined
+		ogl_xray_redraw_end();
+	}
+	observer_xray_stars();
+	selected_player_rgb = saved;
+#endif
+}
+
 void shieldfx_frame(void)
 {
 #if defined(RT_DX12) || defined(OGL)
@@ -816,7 +1031,7 @@ void shieldfx_frame(void)
 	static fix64 last_time = 0;
 	RT_ShieldEffects fx;
 	double now;
-	int pnum;
+	int pnum, spawn_only;
 
 	if (Current_level_num != last_level || GameTime64 < last_time)
 	{
@@ -825,13 +1040,23 @@ void shieldfx_frame(void)
 	}
 	last_time = GameTime64;
 
+	if (GameTime64 < Spawn_last_gt)
+		Spawn_paused_total = 0.0; // the game time went back (a demo restart or rewind): start the pause count over
+	if (Newdemo_state == ND_STATE_PLAYBACK && Newdemo_vcr_state == ND_STATE_PAUSED && Spawn_last_gt > 0 && GameTime64 > Spawn_last_gt)
+		Spawn_paused_total += (double)(GameTime64 - Spawn_last_gt) / 65536.0; // paused demo: the bubble waits too
+	else if (Newdemo_state != ND_STATE_PLAYBACK)
+		Spawn_paused_total = 0.0;
+	Spawn_last_gt = GameTime64;
+
 	memset(&fx, 0, sizeof(fx));
 	Self_invul_glow[0] = Self_invul_glow[1] = Self_invul_glow[2] = 0.0f;
 	fx.sweep_progress = -1.0f;
 	now = now_seconds();
 	fx.time = (float)fmod(now, 2048.0);
 
-	if (effects_enabled() && shield_effects_wanted() && !Endlevel_sequence)
+	// The spawn-in bubble follows only the personal Enhanced Lighting switch: the host option and the pilot shield switch do not touch it
+	spawn_only = effects_enabled() && !shield_effects_wanted() && enhanced_lighting_effects_on() && !Endlevel_sequence;
+	if (effects_enabled() && (shield_effects_wanted() || spawn_only) && !Endlevel_sequence)
 	{
 		// Options > Graphics > Shield Effects
 		if (Game_mode & GM_MULTI)
@@ -846,6 +1071,15 @@ void shieldfx_frame(void)
 		fx.sweep_progress = -1.0f;
 		if (Player_num >= 0 && Player_num < MAX_PLAYERS)
 			build_player_bubble(&fx, Player_num, now);
+	}
+
+	if (spawn_only)
+	{
+		int k, kept = 0;
+		for (k = 0; k < fx.bubble_count; k++)
+			if (fx.bubbles[k].spawning > 0.0f)
+				fx.bubbles[kept++] = fx.bubbles[k];
+		fx.bubble_count = kept;
 	}
 
 	// Bounty mode: the target's red bubble, whatever the shield-effect switches say

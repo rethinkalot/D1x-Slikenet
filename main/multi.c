@@ -6386,5 +6386,8 @@ multi_do_create_explosion2(const ubyte *buf)
     object_create_explosion(segnum, &new_pos, size, type);
     // a confirmed hit on that player: their shield bubble ripples too (shieldfx.c)
     if (type == VCLIP_PLAYER_HIT)
+    {
         shieldfx_confirmed_hit(pnum, &new_pos);
+        shieldfx_confirmed_hit_flash(&new_pos); // the outline shows it through a wall
+    }
 }

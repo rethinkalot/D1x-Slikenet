@@ -38,6 +38,8 @@ static void net_udp_my_port_default(void)
 {
     if (GameArg.MplUdpMyPort != 0)
         snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", GameArg.MplUdpMyPort);
+        else if (GameCfg.NetMyPort > 0 && GameCfg.NetMyPort <= 65535)
+        snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", GameCfg.NetMyPort);
     else
         snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", UDP_PORT_DEFAULT);
 }
@@ -57,7 +59,7 @@ char UDP_HostPort[6] = "";
 
 static void net_udp_host_port_default(void)
 {
-    snprintf(UDP_HostPort, sizeof(UDP_HostPort), "%d", GameArg.MplUdpHostPort != 0 ? GameArg.MplUdpHostPort : UDP_PORT_DEFAULT);
+    snprintf(UDP_HostPort, sizeof(UDP_HostPort), "%d", GameArg.MplUdpHostPort != 0 ? GameArg.MplUdpHostPort : (GameCfg.NetHostPort > 0 && GameCfg.NetHostPort <= 65535 ? GameCfg.NetHostPort : UDP_PORT_DEFAULT));
 }
 
 static void net_udp_host_port_init(void)
@@ -342,8 +344,7 @@ rebuild:
     m[opt].type = NM_TYPE_TEXT; m[opt].text = "OpenGL Additions"; opt++;
 
     // off = coloured dynamic light and HDR off for every player in this game
-    opt_allowcolor = opt;
-    m[opt].type = NM_TYPE_CHECK; m[opt].text = "Enable Lighting Effects"; m[opt].value = Netgame.AllowColoredLighting; opt++;
+    opt_allowcolor = -1; // the old coloured dynamic lighting host option: hidden, always off
     opt_allow_shield_effects=opt;
     m[opt].type = NM_TYPE_CHECK; m[opt].text = "Enable Shield Effects"; m[opt].value = Netgame.AllowShieldEffects; opt++;
     // off = no smoke, sparks or heat shimmer for anybody (smoke can blind a player)
@@ -730,7 +731,7 @@ void netgame_set_defaults(void)
     Netgame.NoFriendlyFire = 0;
     Netgame.RetroProtocol = 1;
     Netgame.RespawnConcs = 0;
-    Netgame.AllowColoredLighting = 1; // Enhanced Lighting Effects allowed
+    Netgame.AllowColoredLighting = 0; // the old coloured dynamic lighting is always off
     Netgame.FairColors = 0;
     Netgame.BlackAndWhitePyros = 1;
     Netgame.PrimaryDupFactor = 0;

@@ -712,7 +712,7 @@ static int put_object_ref(nd2_state_buffer *b, const object *o)
 
 static int put_camera(nd2_state_buffer *b)
 {
-	return put_object_ref(b, ConsoleObject) && put_object_ref(b, Viewer) &&
+	return put_object_ref(b, ConsoleObject) && put_object_ref(b, chasecam_active() ? ConsoleObject : Viewer) && /* the chase camera is not an object: the demo starts in first person */
 		put_object_ref(b, Dead_player_camera) && put_object_ref(b, Viewer_save) &&
 		put_object_ref(b, slew_obj) && put_object_ref(b, endlevel_camera) &&
 		put_fix(b, Render_zoom) &&

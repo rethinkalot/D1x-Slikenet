@@ -42,6 +42,9 @@ static const char ReverseStereoStr[] = "ReverseStereo";
 static const char OrigTrackOrderStr[] = "OrigTrackOrder";
 static const char HDSoundsStr[] = "HDSounds";
 static const char MusicTypeStr[] = "MusicType";
+static const char NetHostPortStr[] = "NetHostPort";
+static const char NetMyPortStr[] = "NetMyPort";
+static const char SlikenetOnlyStr[] = "SlikenetOnly";
 static const char CMLevelMusicPlayOrderStr[] = "CMLevelMusicPlayOrder";
 static const char CMLevelMusicTrack0Str[] = "CMLevelMusicTrack0";
 static const char CMLevelMusicTrack1Str[] = "CMLevelMusicTrack1";
@@ -108,8 +111,9 @@ int ReadConfigFile()
 #if defined(__APPLE__) && defined(__MACH__)
 	GameCfg.MusicType = MUSIC_TYPE_REDBOOK;
 #else
-	GameCfg.MusicType = MUSIC_TYPE_BUILTIN;
+	GameCfg.MusicType = MUSIC_TYPE_NONE; /* fresh install: music off */
 #endif
+	GameCfg.NetHostPort = GameCfg.NetMyPort = 0; GameCfg.SlikenetOnly = 1; // 1.1 compat: the SLikeNet only box starts ticked
 	GameCfg.CMLevelMusicPlayOrder = MUSIC_CM_PLAYORDER_CONT;
 	GameCfg.CMLevelMusicTrack[0] = -1;
 	GameCfg.CMLevelMusicTrack[1] = -1;
@@ -190,6 +194,12 @@ int ReadConfigFile()
 				GameCfg.HDSounds = strtol(value, NULL, 10);
 			else if (!strcmp(token, MusicTypeStr))
 				GameCfg.MusicType = strtol(value, NULL, 10);
+			else if (!strcmp(token, NetHostPortStr))
+				GameCfg.NetHostPort = strtol(value, NULL, 10);
+			else if (!strcmp(token, NetMyPortStr))
+				GameCfg.NetMyPort = strtol(value, NULL, 10);
+			else if (!strcmp(token, SlikenetOnlyStr))
+				GameCfg.SlikenetOnly = strtol(value, NULL, 10);
 			else if (!strcmp(token, CMLevelMusicPlayOrderStr))
 				GameCfg.CMLevelMusicPlayOrder = strtol(value, NULL, 10);
 			else if (!strcmp(token, CMLevelMusicTrack0Str))
@@ -336,6 +346,9 @@ int WriteConfigFile()
 	PHYSFSX_printf(infile, "%s=%d\n", OrigTrackOrderStr, GameCfg.OrigTrackOrder);
 	PHYSFSX_printf(infile, "%s=%d\n", HDSoundsStr, GameCfg.HDSounds);
 	PHYSFSX_printf(infile, "%s=%d\n", MusicTypeStr, GameCfg.MusicType);
+	PHYSFSX_printf(infile, "%s=%d\n", NetHostPortStr, GameCfg.NetHostPort);
+	PHYSFSX_printf(infile, "%s=%d\n", NetMyPortStr, GameCfg.NetMyPort);
+	PHYSFSX_printf(infile, "%s=%d\n", SlikenetOnlyStr, GameCfg.SlikenetOnly);
 	PHYSFSX_printf(infile, "%s=%d\n", CMLevelMusicPlayOrderStr, GameCfg.CMLevelMusicPlayOrder);
 	PHYSFSX_printf(infile, "%s=%d\n", CMLevelMusicTrack0Str, GameCfg.CMLevelMusicTrack[0]);
 	PHYSFSX_printf(infile, "%s=%d\n", CMLevelMusicTrack1Str, GameCfg.CMLevelMusicTrack[1]);

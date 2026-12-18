@@ -1369,7 +1369,7 @@ void cockpit3d_draw(void)
 	// With the shader the moving lights come in from where they are (below), so the room light
 	// leaves them out; the fixed-function fallback keeps the old all-round mix.
 	Object_light_skip_dynamic = use_shader;
-	light = compute_object_light(Viewer, NULL);
+	light = compute_object_light(chasecam_active() ? ConsoleObject : Viewer, NULL); // the chase camera is not in Objects[], so its light index would be wild
 	Object_light_skip_dynamic = 0;
 	lr = c3d_clampf(f2fl(light.r), c3d_cfg.min_light, 1.0f);
 	lg = c3d_clampf(f2fl(light.g), c3d_cfg.min_light, 1.0f);
@@ -1472,7 +1472,7 @@ void cockpit3d_draw(void)
 		{
 			// your invulnerability bubble's light (Enhanced Lighting Effects)
 			float bg[3] = { 0, 0, 0 };
-			if (0 && enhanced_lighting_effects_on()) // 1.1 compat: no bubble
+			if (enhanced_lighting_effects_on()) // 1.1 compat: the glow stays on the 3D cockpit ship (HUD only, no bubble in the view)
 				shieldfx_self_invul_glow(bg);
 			glUniform3f(c3d_u_bubble, bg[0] * 0.35f, bg[1] * 0.35f, bg[2] * 0.35f);
 		}

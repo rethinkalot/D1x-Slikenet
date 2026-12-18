@@ -128,7 +128,7 @@ void ReadCmdArgs(void)
 	GameArg.SysShowCmdHelp 		= (FindArg( "-help" ) || FindArg( "-h" ) || FindArg( "-?" ) || FindArg( "?" ));
 	GameArg.SysUseNiceFPS 		= !FindArg("-nonicefps");
 
-	GameArg.SysMaxFPS = get_int_arg("-maxfps", MAXIMUM_FPS);
+	GameArg.SysMaxFPS = get_int_arg("-maxfps", MAXIMUM_FPS < 180 ? MAXIMUM_FPS : 180);
 	if (GameArg.SysMaxFPS <= 0 || GameArg.SysMaxFPS > MAXIMUM_FPS)
 		GameArg.SysMaxFPS = MAXIMUM_FPS;
 
@@ -137,12 +137,12 @@ void ReadCmdArgs(void)
 	if (GameArg.SysHogDir == NULL)
 		GameArg.SysNoHogDir = FindArg("-nohogdir");
 
-	GameArg.SysUsePlayersDir 	= FindArg("-use_players_dir");
+	GameArg.SysUsePlayersDir 	= 1; /* baked default: same as -use_players_dir */
 	GameArg.SysLowMem 		= FindArg("-lowmem");
 	GameArg.SysPilot 		= get_str_arg("-pilot", NULL);
 	GameArg.SysWindow 		= FindArg("-window");
 	GameArg.SysNoBorders 		= FindArg("-noborders");
-	GameArg.SysNoTitles 		= FindArg("-notitles");
+	GameArg.SysNoTitles 		= !FindArg("-titles"); /* default: no intro titles */
 	GameArg.SysOpenVR 		= FindArg("-OpenVR");
 	GameArg.SysAutoDemo 		= FindArg("-autodemo");
 
@@ -151,7 +151,7 @@ void ReadCmdArgs(void)
 	GameArg.CtlNoCursor 		= FindArg("-nocursor");
 	GameArg.CtlNoMouse 		= FindArg("-nomouse");
 	GameArg.CtlNoJoystick 		= FindArg("-nojoystick");
-	GameArg.CtlNoStickyKeys		= FindArg("-nostickykeys");
+	GameArg.CtlNoStickyKeys		= !FindArg("-stickykeys"); /* default: no sticky keys */
 	if (GameArg.CtlNoStickyKeys) // Must happen before SDL_Init!
 		SDL_putenv("SDL_DISABLE_LOCK_KEYS=1");
 	else
@@ -175,7 +175,7 @@ void ReadCmdArgs(void)
 #ifdef OGL
 	// OpenGL Options
 
-	GameArg.OglFixedFont 		= FindArg("-gl_fixedfont");
+	GameArg.OglFixedFont 		= 1; /* baked default: same as -gl_fixedfont */
 #endif
 
 	// Multiplayer Options
@@ -207,7 +207,7 @@ void ReadCmdArgs(void)
 	// -debug on its own does not pull in the event and input diagnostics.
 	GameArg.DbgVerboseGiven = (FindArg("-verbose") != 0);
 
-	GameArg.DbgSafelog 		= FindArg("-safelog");
+	GameArg.DbgSafelog 		= 1; /* baked default: same as -safelog */
 	GameArg.DbgNoRun 		= FindArg("-norun");
 	GameArg.DbgRenderStats 		= FindArg("-renderstats");
 	GameArg.DbgAltTex 		= get_str_arg("-text", NULL);
@@ -229,7 +229,7 @@ void ReadCmdArgs(void)
 	GameArg.DbgCheatMenu 		= FindArg("-cheatmenu");
 	GameArg.GfxNoHdr 		= FindArg("-nohdr");
 	GameArg.GfxNoPpl 		= FindArg("-noppl");
-	GameArg.GfxBloom 		= get_int_arg("-bloom", 50);
+	GameArg.GfxBloom 		= get_int_arg("-bloom", 30);
 	if (GameArg.GfxBloom < 0) GameArg.GfxBloom = 0;
 	if (GameArg.GfxBloom > 400) GameArg.GfxBloom = 400;
 	GameArg.GfxNoBump 		= FindArg("-nobump");
@@ -238,7 +238,7 @@ void ReadCmdArgs(void)
 	GameArg.GfxGrade 		= get_int_arg("-grade", 20);
 	if (GameArg.GfxGrade < 0) GameArg.GfxGrade = 0;
 	if (GameArg.GfxGrade > 100) GameArg.GfxGrade = 100;
-	GameArg.GfxSpec 		= get_int_arg("-spec", 60);
+	GameArg.GfxSpec 		= get_int_arg("-spec", 20);
 	if (GameArg.GfxSpec < 0) GameArg.GfxSpec = 0;
 	if (GameArg.GfxSpec > 300) GameArg.GfxSpec = 300;
 	GameArg.GfxNoSoft 		= FindArg("-nosoft");
@@ -310,7 +310,9 @@ void ReadCmdArgs(void)
 
 	GameArg.GameLogTimeStamp	= FindArg("-gamelog_timestamp");
 	GameArg.GameLogSplit		= FindArg("-gamelog_split");
-	GameArg.DemoLog		= FindArg("-demolog");
+	GameArg.DemoLog		= 1; /* baked default: same as -demolog */
+	GameArg.FpsLog		= !FindArg("-nofpslog"); /* baked default: the frame log is on (-nofpslog turns it off) */
+	GameArg.HudLog		= FindArg("-hudlog");
 	GameArg.MemLogTimeStamp	= FindArg("-memlog_timestamp");
 	GameArg.MemLogSplit		= FindArg("-memlog_split");
 }

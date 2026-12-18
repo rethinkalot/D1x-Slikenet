@@ -13,6 +13,8 @@
 #include "menu.h"
 #include "multi.h"
 #include "key.h"
+#include "shieldfx.h"
+#include "sounds.h"
 #include "object.h"
 #include "vecmat.h"
 #include "controls.h"
@@ -161,6 +163,23 @@ static object *nd2_authoritative_viewer;
  * ship's camera) is, and, for a sound by place, where it came from and the volume and pan it gets. */
 extern void digi_get_sound_loc(vms_matrix *listener, vms_vector *listener_pos, int listener_seg, vms_vector *sound_pos, int sound_seg, fix max_volume, int *volume, int *pan, fix max_distance);
 static object *nd2_player_object(int pnum);
+/* The recorder's own 2D sounds (lock-on warning, pickups, hits on the recorder) belong to the recorder's ship: they play only while the watched ship is the recorder's. */
+/* 1 when the demo view is a ship's own cockpit (the recorder's, or the watched ship's in the observer's first person); 0 in third person and in free flight */
+int newdemo2_first_person(void)
+{
+	if (!nd2_observer_playback_active)
+		return 1;
+	return !nd2_observer_free_camera && !Obs_at_distance;
+}
+
+int nd2_watching_recorder(void)
+{
+	if (!nd2_observer_playback_active)
+		return 1;
+	if (nd2_observer_free_camera || !nd2_authoritative_console || nd2_authoritative_console->type != OBJ_PLAYER)
+		return 0;
+	return nd2_authoritative_console->id == nd2_observer_target_player;
+}
 /* A sound is played from where the listener is. While a demo's events run the viewer is still the recorder's ship (the
  * observer camera is put back after the tick), so a sound by place was heard from the recorder, not from the watched ship.
  * Play such sounds with the observer camera as the listener, then give the viewer back. */
@@ -369,6 +388,7 @@ static void nd2_set_observer_free_camera(void)
 	nd2_update_cockpit();
 }
 
+static int dying_view_flag;
 static void nd2_set_observer_target(int pnum)
 {
 	object *target;
@@ -382,7 +402,22 @@ static void nd2_set_observer_target(int pnum)
 	nd2_observer_free_camera = 0;
 	Current_obs_player = pnum;
 	nd2_observer_camera = *target;
-	if (Obs_at_distance) {
+	/* The watched ship is dying: its death roll must not turn the camera. The camera keeps the level view it had just before and pulls back behind the ship. */
+	{
+		static vms_vector last_fvec;
+		static int dying_view = 0;
+		int dying = (target->flags & (OF_EXPLODING | OF_SHOULD_BE_DEAD)) || Players[pnum].shields < 0;
+		if (dying) {
+			if (!dying_view) dying_view = 1;
+			if (!last_fvec.x && !last_fvec.y && !last_fvec.z) last_fvec = target->orient.fvec;
+			vm_vector_2_matrix(&nd2_observer_camera.orient, &last_fvec, NULL, NULL);
+		} else {
+			dying_view = 0;
+			last_fvec = target->orient.fvec;
+		}
+		dying_view_flag = dying_view;
+	}
+	if (Obs_at_distance || dying_view_flag) {
 		fix dist = PlayerCfg.ObsIncreaseThirdPersonDist[nd2_get_observer_game_mode_index()] ? -30 : -20;
 		vms_vector move = ZERO_VECTOR;
 		vm_vec_copy_scale(&move, &nd2_observer_camera.orient.fvec, F1_0 * dist);
@@ -1183,12 +1218,19 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		r = (short)nd2_u16_at(payload);
 		g = (short)nd2_u16_at(payload + 2);
 		b = (short)nd2_u16_at(payload + 4);
-		PALETTE_FLASH_SET(r, g, b);
+		/* The recorded screen flashes (damage, pickups) belong to the recorder: shown only while you are in the recorder's own cockpit.
+		 * In third person, in free flight, or in another player's cockpit there is no flash. */
+		if (nd2_watching_recorder() && newdemo2_first_person())
+			PALETTE_FLASH_SET(r, g, b);
+		else
+			PALETTE_FLASH_SET(0, 0, 0);
 		return 1;
 	}
 	if (type == ND2_RECORD_SOUND) {
 		if (length != 4) return 0;
 		soundno = (int)nd2_u32_at(payload);
+		if (!nd2_watching_recorder() || (soundno == SOUND_HOMING_WARNING && !newdemo2_first_person()))
+			return 1; /* not the recorder's view: its own sounds stay silent; the lock warning is heard from a cockpit only */
 		nd2_log_sound("2D (the recorder's own)", soundno, 0, NULL, 0, 0);
 		digi_play_sample(soundno, F1_0);
 		return 1;
@@ -1196,6 +1238,8 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 	if (type == ND2_RECORD_SOUND_ONCE) {
 		if (length != 4) return 0;
 		soundno = (int)nd2_u32_at(payload);
+		if (!nd2_watching_recorder() || (soundno == SOUND_HOMING_WARNING && !newdemo2_first_person()))
+			return 1; /* not the recorder's view: its own sounds stay silent; the lock warning is heard from a cockpit only */
 		nd2_log_sound("2D once (the recorder's own)", soundno, 0, NULL, 0, 0);
 		digi_play_sample_once(soundno, F1_0);
 		return 1;
@@ -1215,7 +1259,18 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		if (length != 28) return 0;
 		spos.x = (fix)nd2_u32_at(payload + 8); spos.y = (fix)nd2_u32_at(payload + 12); spos.z = (fix)nd2_u32_at(payload + 16);
 		{
+			/* A sound that starts at the listener's own ship (its guns, in first person) is heard from the middle, not from the gun's side */
+			object *listener = nd2_observer_playback_active ? &nd2_observer_camera : Viewer;
+			if (listener && vm_vec_dist_quick(&spos, &listener->pos) < F1_0 * 5) {
+				nd2_log_sound("by place, at the listener: centred", (int)nd2_u32_at(payload), (short)(int)nd2_u32_at(payload + 4), &spos, (fix)nd2_u32_at(payload + 20), (fix)nd2_u32_at(payload + 24));
+				digi_play_sample((int)nd2_u32_at(payload), (fix)nd2_u32_at(payload + 20));
+				return 1;
+			}
+		}
+		{
 			object *saved_viewer = nd2_listener_begin();
+			if ((int)nd2_u32_at(payload) == SOUND_PLAYER_GOT_HIT)
+				shieldfx_confirmed_hit_flash(&spos); // the clang of a confirmed hit: the outline shows it through a wall
 			nd2_log_sound("by place", (int)nd2_u32_at(payload), (short)(int)nd2_u32_at(payload + 4), &spos, (fix)nd2_u32_at(payload + 20), (fix)nd2_u32_at(payload + 24));
 			digi_play_sound_at((int)nd2_u32_at(payload), (short)(int)nd2_u32_at(payload + 4), &spos, (fix)nd2_u32_at(payload + 20), (fix)nd2_u32_at(payload + 24));
 			Viewer = saved_viewer;
@@ -1346,6 +1401,7 @@ void newdemo2_start_playback(char *filename)
 	nd2_index_count = count;
 	for (size_t i=0; i<count; ++i) if (!nd2_r64(&nd2_index[i].tick) || !nd2_r64(&nd2_index[i].offset)) { goto fail; }
 	if (!PHYSFS_seek(nd2_file, footer_offset) || !nd2_read(footer_magic,5) || memcmp(footer_magic,"D2END",5)) { goto fail; }
+	shieldfx_reset(); /* a new playback starts with fresh ships: their spawn-in bubbles show again */
 	nd2_play_end_tick = 0; nd2_tick = 0; nd2_play_offset = 0; nd2_pb_acc = 0; nd2_pb_dt = 0; nd2_auto_obs_time = 0; nd2_auto_obs_done = 0;
 	if (!nd2_load_chunk(count - 1) || !nd2_load_keyframe(0)) { goto fail; }
 	if (!Game_wind && grd_curscreen)
@@ -1535,6 +1591,8 @@ static int nd2_seek_tick(unsigned long long target)
 			k = i;
 		else
 			break;
+	if (target == 0)
+		shieldfx_reset(); /* back at the start: the ships appear again */
 	nd2_restore_authoritative_camera();
 	nd2_seeking = 1;
 	if (!nd2_load_keyframe(k)) {
@@ -1599,6 +1657,17 @@ void newdemo2_playback_one_frame(void)
 					nd2_ff_was_paused = 0;
 					Newdemo_vcr_state = ND_STATE_PAUSED;
 				}
+			} else if (ff && (keyd_pressed[KEY_LCTRL] || keyd_pressed[KEY_RCTRL])) {
+				/* Ctrl + Fast forward: to the end of the demo */
+				advance = 0;
+				newdemo2_goto_end(0);
+			} else if (rw && (keyd_pressed[KEY_LCTRL] || keyd_pressed[KEY_RCTRL])) {
+				/* Ctrl + Rewind: restart the demo from its first tick (held, it stays there; let go and it plays on) */
+				advance = 0;
+				nd2_seek_tick(0);
+				Newdemo_vcr_state = nd2_last_stable;
+				nd2_pb_acc = 0;
+				nd2_rw_acc = 0;
 			} else if (mod && (!nd2_step_held || timer_query() < nd2_step_next)) {
 				/* Modifier (Shift) = slow. A tap steps exactly one frame; held longer than 0.4 s it carries on at normal
 				 * speed (forward or back), below. */
@@ -1786,8 +1855,6 @@ int newdemo2_handle_observer_key(int key)
 	if (!nd2_observer_playback_active) {
 		/* Any observer key starts the observer view in a multiplayer demo (a player-versus-player demo too), then
 		 * is handled as usual below; Ctrl+8 is the free camera. */
-		if (!(nd2_recorded_game_mode & GM_MULTI))
-			return 0;
 		if (key != KEY_CTRLED + KEY_8 && !(key >= KEY_CTRLED + KEY_1 && key <= KEY_CTRLED + KEY_7) &&
 			key != KEY_CTRLED + KEY_9 && key != KEY_CTRLED + KEY_0)
 			return 0;
@@ -1882,7 +1949,7 @@ object *newdemo2_first_person_ship(void)
 	return nd2_observer_target_object();
 }
 
-int newdemo2_observer_flying(void) { return nd2_observer_playback_active && nd2_observer_free_camera; }
+int newdemo2_observer_flying(void) { return nd2_observer_playback_active && nd2_observer_free_camera && !keyd_pressed[KEY_LCTRL] && !keyd_pressed[KEY_RCTRL]; } /* Ctrl held: the demo keys (arrows, Space) win over flight, always */
 
 /* Step to the next/previous player that has a ship, keeping first/third person; never the free camera. */
 static void nd2_cycle_player(int dir)
@@ -1910,8 +1977,6 @@ int newdemo2_handle_observer_action(int action)
 	}
 	if (action == OBSERVER_CONTROL_DEMO_FF || action == OBSERVER_CONTROL_DEMO_RW || action == OBSERVER_CONTROL_DEMO_MODIFIER)
 		return 1; // held keys: read every frame in newdemo2_playback_one_frame
-	if (!(nd2_recorded_game_mode & GM_MULTI))
-		return 0;
 	con_printf(CON_NORMAL, "dem2 observer bind %d: active %d, free %d, target %d, distance %d\n", action, nd2_observer_playback_active, nd2_observer_free_camera, nd2_observer_target_player, Obs_at_distance);
 	if (!nd2_observer_playback_active) {
 		if (action != OBSERVER_CONTROL_TOGGLE_MODE)

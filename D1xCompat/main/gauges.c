@@ -27,6 +27,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "game.h"
 #include "screens.h"
 #include "gauges.h"
+#include "args.h"
 #include "physics.h"
 #include "dxxerror.h"
 #include "menu.h"
@@ -724,8 +725,27 @@ span weapon_window_right_hires[] = {
     {424,518},
 };
 
+// -hudlog: every HUD bitmap drawn (index in the PIG, size, place) is written to gamelog.txt the first time it is seen
+static void hudlog_bitmap(const char *how, int x, int y, int w, int h, grs_bitmap *bm)
+{
+	static int seen[512][3], n;
+	int i, idx = (int)(bm - GameBitmaps);
+
+	if (!GameArg.HudLog || idx < 0 || idx >= MAX_BITMAP_FILES)
+		return;
+	for (i = 0; i < n; i++)
+		if (seen[i][0] == idx && seen[i][1] == x && seen[i][2] == y)
+			return;
+	if (n < 512)
+	{
+		seen[n][0] = idx; seen[n][1] = x; seen[n][2] = y; n++;
+	}
+	con_printf(CON_NORMAL, "HUDLOG %s: PIG bitmap %d, %dx%d drawn at %d,%d as %dx%d, cockpit mode %d\n", how, idx, bm->bm_w, bm->bm_h, x, y, w, h, PlayerCfg.CurrentCockpitMode);
+}
+
 static inline void hud_bitblt_free (int x, int y, int w, int h, grs_bitmap *bm)
 {
+	hudlog_bitmap("free", x, y, w, h, bm);
 #ifdef OGL
     ogl_ubitmapm_cs (x,y,w,h,bm,-1,F1_0);
 #else
@@ -735,6 +755,7 @@ static inline void hud_bitblt_free (int x, int y, int w, int h, grs_bitmap *bm)
 
 static inline void hud_bitblt (int x, int y, grs_bitmap *bm)
 {
+	hudlog_bitmap("plain", x, y, bm->bm_w, bm->bm_h, bm);
 #ifdef OGL
     ogl_ubitmapm_cs (x,y,HUD_SCALE_X (bm->bm_w),HUD_SCALE_Y (bm->bm_h),bm,-1,F1_0);
 #else
@@ -939,8 +960,16 @@ void play_homing_warning(void)
 
     int pnum = get_pnum_for_hud();
 
-    if (Endlevel_sequence || Player_is_dead || Newdemo_state == ND_STATE_PLAYBACK)
-        return;
+    if (Endlevel_sequence || Player_is_dead)
+    	return;
+    // the lock warning is heard from a ship's cockpit only, and it is the lock of the ship the camera is in:
+    if (Newdemo_state == ND_STATE_PLAYBACK)
+    {
+    	if (nd2_watching_recorder() || !newdemo2_first_person())
+    		return; // the recorder's own beep is the recorded one; third person and free flight hear none
+    }
+    else if (is_observer() && (Obs_at_distance || !is_observing_player()))
+    	return; // a live observer: first person only
 
     if (Players[pnum].homing_object_dist >= 0) {
         beep_delay = Players[pnum].homing_object_dist/128;
@@ -952,7 +981,7 @@ void play_homing_warning(void)
         if (GameTime64 - Last_warning_beep_time > beep_delay/2 || Last_warning_beep_time > GameTime64) {
             {   // a dem2 records the beep at the tracked ship, so it follows the ship you watch
                 object *tracked = &Objects[Players[pnum].objnum];
-                digi_play_sample_at( SOUND_HOMING_WARNING, F1_0, tracked->segnum, &tracked->pos );
+                digi_play_sample_at( SOUND_HOMING_WARNING, Newdemo_state == ND_STATE_PLAYBACK ? F1_0*3/4 : F1_0, /* watched player in a dem2: a quarter quieter */ tracked->segnum, &tracked->pos );
             }
             Last_warning_beep_time = GameTime64;
         }
@@ -1808,8 +1837,8 @@ void draw_weapon_info_sub(int info_index,gauge_box *box,int pic_x,int pic_y,char
 
     int pnum = get_pnum_for_hud();
 
-    //clear the window (the 3D cockpit's HUD texture is cleared every frame)
-    if (PlayerCfg.CurrentCockpitMode != CM_MODEL_3D) {
+    // The black clear behind the weapon picture is gone: the weapon boxes are transparent, so a custom cockpit shows through them
+    if (0) {
     gr_setcolor(BM_XRGB(0,0,0));
     gr_rect(HUD_SCALE_X(box->left),HUD_SCALE_Y(box->top),HUD_SCALE_X(box->right),HUD_SCALE_Y(box->bot+1));
     }

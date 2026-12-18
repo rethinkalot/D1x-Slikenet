@@ -715,6 +715,16 @@ int ogl_init_window(int x, int y)
 	}
 	gr_window_place();
 
+#ifdef _WIN32
+	// vsync is always off: the driver's own setting (a panel forcing it on) is overridden, so the frame cap is the only pacing
+	{
+		typedef int (__stdcall *swap_interval_fn)(int);
+		swap_interval_fn swap_interval = (swap_interval_fn)SDL_GL_GetProcAddress("wglSwapIntervalEXT");
+		if (swap_interval)
+			swap_interval(0);
+	}
+#endif
+
 #ifdef OGLES
 #ifndef RPI
 	// NOTE: on the RPi, the EGL stuff is not connected to the X11 window,

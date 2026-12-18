@@ -102,19 +102,36 @@ int	N_render_segs;
 
 fix Render_zoom = 0x9000;					//the player's zoom factor
 
-// FOV slider: single player and co-op get the full range. Every other multiplayer mode
-// (anarchy, team, CTF, hoard, bounty...) is capped at 110, so nobody sees much wider than the rest.
-#define GAME_FOV_ANARCHY_MAX 110
+// FOV slider: VR players get 90 to 120; everyone else on a 16:9 screen 90 to 100, in every game mode. A screen wider than 16:9
+// (21:9, 32:9, -uw) has no slider and plays at 90: it already shows more at the sides, so nobody sees much wider than the rest.
+#define GAME_FOV_MAX 100
+#define GAME_FOV_MAX_VR 120
+extern int vrsys_active(void);
+static int game_fov_is_vr(void)
+{
+	return GameArg.SysOpenVR || vrsys_active();
+}
+
+int game_fov_available(void)
+{
+	float aspect = 16.0f / 9.0f;
+	if (game_fov_is_vr())
+		return 1;
+	if (grd_curscreen && grd_curscreen->sc_w > 0 && grd_curscreen->sc_h > 0)
+		aspect = (float)grd_curscreen->sc_w / (float)grd_curscreen->sc_h;
+	return !(GameArg.GfxUltraWide || aspect > 1.85f);
+}
+
 int game_fov_max(void)
 {
-	if (Newdemo_state == ND_STATE_PLAYBACK)
-		return GAME_FOV_ANARCHY_MAX; // every demo is capped at 110, whatever game it came from
-	return ((Game_mode & GM_MULTI) && !(Game_mode & GM_MULTI_COOP)) ? GAME_FOV_ANARCHY_MAX : 120;
+	return game_fov_is_vr() ? GAME_FOV_MAX_VR : GAME_FOV_MAX;
 }
 
 int game_fov(void)
 {
-	return 90; // 1.1 compat: the FOV option is gone
+	if (!game_fov_available())
+		return 90;
+	return GameCfg.FOV > game_fov_max() ? game_fov_max() : (GameCfg.FOV < 90 ? 90 : GameCfg.FOV);
 }
 
 // Horizontal FOV (Graphics menu) -> zoom, the same math as D2 and the raytracer: vertical FOV from
@@ -124,7 +141,7 @@ static fix render_fov_zoom(void)
 	float aspect = 16.0f / 9.0f, h, v;
 	if (grd_curscreen && grd_curscreen->sc_w > 0 && grd_curscreen->sc_h > 0)
 		aspect = (float)grd_curscreen->sc_w / (float)grd_curscreen->sc_h;
-	if (GameArg.GfxUltraWide)
+	if (GameArg.GfxUltraWide || aspect > 1.85f) // -uw, or any screen wider than 16:9 (21:9 and up): automatic
 		aspect = 16.0f / 9.0f; // the vertical view stays what 16:9 gives (stock), so a wider screen shows more at the sides, as in Redux
 	h = (float)game_fov() * 3.14159265f / 180.0f;
 	v = 2.0f * atanf(tanf(h * 0.5f) / aspect);
@@ -1472,6 +1489,7 @@ void start_lighting_frame(object *viewer);
 fix Zoom_factor=F1_0;
 #endif
 //renders onto current canvas
+extern void ogl_particles_draw_thru(void); /* arch/ogl */
 void render_frame(fix eye_offset)
 {
 	int start_seg_num;
@@ -1562,14 +1580,16 @@ void render_frame(fix eye_offset)
 
 #ifdef OGL
 	if (VR_eye_pass <= 1)
-		ogl_particles_update((double)GameTime64 / 65536.0); // Enhanced Explosions move on (once per frame)
+		ogl_particles_update(shieldfx_particle_time()); // Enhanced Explosions move on (once per frame)
 	ogl_fx_vr_eye = VR_eye_pass; // VR eyes: lighter HDR targets
 	ogl_fx_scene_begin(); // HDR target and per-pixel lights for this view (ogl_fx)
 #endif
 	render_mine(start_seg_num,eye_offset);
 
 #ifdef OGL
+	observer_xray_draw(); // observers and demo playback: outline of ships behind walls (before the particles, so the glows and flames draw over it)
 	ogl_particles_draw(); // Enhanced Explosions: sparks, embers, smoke, heat shimmer
+	ogl_particles_draw_thru(); // the observer outline's hit sparks, through walls
 #endif
 
 #ifdef OGL

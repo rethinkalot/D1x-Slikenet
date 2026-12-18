@@ -70,6 +70,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "editor/editor.h"
 #endif
 #include "collide.h"
+#include "xmodel.h"
+#include <math.h>
 #include "multibot.h"
 #include "shieldfx.h"
 #ifdef OGL
@@ -1419,6 +1421,59 @@ char* weapon_id_to_name(int weapon_id) {
 	}
 }
 
+// The shield bubble is decoration. A shot only counts as a hit on the ship if it reaches the hull (the ship's own model): then, and only
+// then, there is a ripple and sparks, and they are put on the hull, not on the bubble. (The clang stays the hitbox's.) 1: hit the hull (*out is the place),
+// 0: it only touched the collision sphere, -1: no model to test with (as before: the collision point).
+extern int xmodel_ship_ray(int modelnum, vms_vector *pos, vms_matrix *orient, vms_vector *from, vms_vector *dir, fix len, vms_vector *out);
+static int ship_hull_hit(object *ship, object *weapon, vms_vector *cp, vms_vector *out)
+{
+#ifdef OGL
+	vms_vector dir = weapon->mtype.phys_info.velocity, from;
+
+	// no custom model (the original ship): the hull is estimated as a sphere 65% of the hitbox's size
+	if (!GameCfg.UseCustomModels || ((Game_mode & GM_MULTI) && !Netgame.AllowCustomModelsTextures) || !xmodel_exists(XM_POLYOBJ, ship->rtype.pobj_info.model_num))
+	{
+		vms_vector dir = weapon->mtype.phys_info.velocity, from, to_c;
+		float r, tc, d2, t0;
+		if (vm_vec_mag_quick(&dir) < F1_0 / 8)
+			vm_vec_sub(&dir, &ship->pos, cp);
+		if (vm_vec_mag_quick(&dir) < 16)
+			return -1;
+		vm_vec_normalize(&dir);
+		vm_vec_scale_add(&from, cp, &dir, -F1_0);
+		vm_vec_sub(&to_c, &ship->pos, &from);
+		r = f2fl(ship->size) * 0.65f;
+		tc = f2fl(vm_vec_dot(&to_c, &dir));                       // how far along the shot the ship's centre is
+		d2 = f2fl(vm_vec_mag(&to_c)); d2 = d2 * d2 - tc * tc;      // distance of the path from the centre, squared
+		if (d2 > r * r)
+			return 0;
+		t0 = tc - sqrtf(r * r - d2);
+		vm_vec_scale_add(out, &from, &dir, fl2f(t0 > 0.0f ? t0 : 0.0f));
+		return 1;
+	}
+	if (vm_vec_mag_quick(&dir) < F1_0 / 8)
+		vm_vec_sub(&dir, &ship->pos, cp); // a weapon that stands still: aimed at the ship's centre
+	if (vm_vec_mag_quick(&dir) < 16)
+		return -1;
+	vm_vec_normalize(&dir);
+	vm_vec_scale_add(&from, cp, &dir, -F1_0); // a little outside the sphere on the way in
+	return xmodel_ship_ray(ship->rtype.pobj_info.model_num, &ship->pos, &ship->orient, &from, &dir, ship->size * 2 + F1_0, out);
+#else
+	return -1;
+#endif
+}
+
+// The weapon's own explosion (a missile's blast, the gauss flash) goes where the shot reaches the hull, not on the outer shell
+static void move_hit_to_hull(object *ship, object *weapon, vms_vector *cp)
+{
+	vms_vector hp;
+	if (ship_hull_hit(ship, weapon, cp, &hp) == 1)
+	{
+		*cp = hp;
+		weapon->pos = hp;
+	}
+}
+
 void collide_player_and_weapon( object * player, object * weapon, vms_vector *collision_point )
 {
 	fix		damage = weapon->shields;
@@ -1456,40 +1511,47 @@ void collide_player_and_weapon( object * player, object * weapon, vms_vector *co
         }
 #endif
 
-	// Shield bubble ripple (with Only Show Confirmed Hit Sparks, another player's waits for
-	// their game to confirm the hit: shieldfx_confirmed_hit).
-	shieldfx_player_hit(player, weapon, collision_point, damage);
-
-	if (player->id == Player_num)
 	{
-		if (!(Players[Player_num].flags & PLAYER_FLAGS_INVULNERABLE))
-		{
-			digi_link_sound_to_pos( SOUND_PLAYER_GOT_HIT, player->segnum, 0, collision_point, 0, F1_0 );
-			#ifdef NETWORK
-			if (Game_mode & GM_MULTI)
-				multi_send_play_sound(SOUND_PLAYER_GOT_HIT, F1_0);
-			#endif
-		}
-		else
-		{
-			digi_link_sound_to_pos( SOUND_WEAPON_HIT_DOOR, player->segnum, 0, collision_point, 0, F1_0);
-			#ifdef NETWORK
-			if (Game_mode & GM_MULTI)
-				multi_send_play_sound(SOUND_WEAPON_HIT_DOOR, F1_0);
-			#endif
-		}
-	}
+		vms_vector hull_pt = *collision_point;
+		int hull = ship_hull_hit(player, weapon, collision_point, &hull_pt);
+		{ // the hitbox decides the hit and the clang as ever; the ripple and the sparks are for a shot that reaches the hull only
+		// Shield bubble ripple (with Only Show Confirmed Hit Sparks, another player's waits for
+		// their game to confirm the hit: shieldfx_confirmed_hit).
+		if (hull != 0)
+			shieldfx_player_hit(player, weapon, &hull_pt, damage);
 
-	// Send to other players that the local player got hit
-	if ((Game_mode & GM_MULTI) && Netgame.RemoteHitSpark && player->id == Player_num)
-		multi_send_create_explosion2(player->segnum, collision_point, i2f(10)/2, VCLIP_PLAYER_HIT);
+		if (player->id == Player_num)
+		{
+			if (!(Players[Player_num].flags & PLAYER_FLAGS_INVULNERABLE))
+			{
+				digi_link_sound_to_pos( SOUND_PLAYER_GOT_HIT, player->segnum, 0, &hull_pt, 0, F1_0 );
+				#ifdef NETWORK
+				if (Game_mode & GM_MULTI)
+					multi_send_play_sound(SOUND_PLAYER_GOT_HIT, F1_0);
+				#endif
+			}
+			else
+			{
+				digi_link_sound_to_pos( SOUND_WEAPON_HIT_DOOR, player->segnum, 0, &hull_pt, 0, F1_0);
+				#ifdef NETWORK
+				if (Game_mode & GM_MULTI)
+					multi_send_play_sound(SOUND_WEAPON_HIT_DOOR, F1_0);
+				#endif
+			}
+		}
 
-	// Show local hit if it won't be received from player
-	if (!(Game_mode & GM_MULTI) || !Netgame.RemoteHitSpark || player->id == Player_num)
-	{
-		Explosion_weapon = weapon->id; // the hit takes this weapon's colour (lighting.c)
-		object_create_explosion( player->segnum, collision_point, i2f(10)/2, VCLIP_PLAYER_HIT );
-		Explosion_weapon = -1;
+		// Send to other players that the local player got hit
+		if (hull != 0 && (Game_mode & GM_MULTI) && Netgame.RemoteHitSpark && player->id == Player_num)
+			multi_send_create_explosion2(player->segnum, &hull_pt, i2f(10)/2, VCLIP_PLAYER_HIT);
+
+		// Show local hit if it won't be received from player
+		if (hull != 0 && (!(Game_mode & GM_MULTI) || !Netgame.RemoteHitSpark || player->id == Player_num))
+		{
+			Explosion_weapon = weapon->id; // the hit takes this weapon's colour (lighting.c)
+			object_create_explosion( player->segnum, &hull_pt, i2f(10)/2, VCLIP_PLAYER_HIT );
+			Explosion_weapon = -1;
+		}
+		}
 	}
 
 	if ( Weapon_info[weapon->id].damage_radius ) {
@@ -1503,10 +1565,14 @@ void collide_player_and_weapon( object * player, object * weapon, vms_vector *co
 			weapon->pos.z = collision_point->z; 
 		}
 
+		move_hit_to_hull(player, weapon, collision_point);
 		explode_badass_weapon(weapon);
 	}
 	else
+	{
+		move_hit_to_hull(player, weapon, collision_point);
 		gauss_fireball(weapon, collision_point);
+	}
 
 	maybe_kill_weapon(weapon,player);
 

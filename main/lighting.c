@@ -891,13 +891,13 @@ void object_glow_reset(void)
 // "Allow Colored Dynamic Lighting") also turns HDR off for everyone (ogl_fx.c)
 int ogl_fx_enhanced_allowed(void)
 {
-	return !(Game_mode & GM_MULTI) || Newdemo_state == ND_STATE_PLAYBACK || Netgame.AllowColoredLighting; // a demo has no host switches
+	return 1; // always allowed: the old host flag (coloured dynamic lighting) is kept off and no longer gates Enhanced Lighting
 }
 
 int enhanced_lighting_effects_on(void)
 {
 #ifdef OGL
-	return PlayerCfg.DynLightColor && GameCfg.Hdr && !GameArg.GfxNoHdr && ogl_fx_enhanced_allowed();
+	return GameCfg.Hdr && !GameArg.GfxNoHdr && ogl_fx_enhanced_allowed();
 #else
 	return 0;
 #endif
@@ -1063,10 +1063,7 @@ g3s_lrgb compute_light_emission(int objnum)
 
 	lemission.r = lemission.g = lemission.b = light_intensity;
 
-	if (!PlayerCfg.DynLightColor) // colored lights not desired so use intensity only OR no intensity (== no light == no color) at all
-		return grey_tinted(obj, lemission);
-
-	if(Game_mode & GM_MULTI && Newdemo_state != ND_STATE_PLAYBACK && ! Netgame.AllowColoredLighting)
+	if (!enhanced_lighting_effects_on()) // colored lights not desired so use intensity only OR no intensity (== no light == no color) at all
 		return grey_tinted(obj, lemission);
 
 	switch (obj->type) // find out if given object should cast colored light and compute if so

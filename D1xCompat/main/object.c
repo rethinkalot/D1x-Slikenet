@@ -388,8 +388,11 @@ static void draw_cloaked_object(object *obj,g3s_lrgb light,fix *glow,fix64 cloak
 // closer than 15 units to the camera fades further, to almost invisible at 5 units, whatever the option.
 // Fade levels here: 0 is solid and a higher level is more transparent (alpha = 1 - level/33).
 object *spectate_watched(void);
+extern int ogl_xray_redrawing; /* arch/ogl: a ship being redrawn over its observer outline */
 static int observer_ship_fade(object *obj)
 {
+    if (ogl_xray_redrawing)
+        return GR_FADE_OFF; // the redraw covers the outline lines on the ship itself: it must be opaque, not faded
     int spectating = Spectating && Player_exploded && Viewer == Dead_player_camera;
 
     if (obj->type != OBJ_PLAYER || !(is_observer() || spectating || chasecam_active()))
@@ -439,6 +442,7 @@ static int observer_ship_fade(object *obj)
 }
 
 //draw an object which renders as a polygon model
+extern int ogl_xray_redrawing; /* arch/ogl: a ship being redrawn over its observer outline */
 void draw_polygon_object(object *obj)
 {
     g3s_lrgb light;
@@ -589,7 +593,7 @@ void draw_polygon_object(object *obj)
             // engine glow sprite: a soft orange glow at the rear of a player ship, only while it thrusts
             // (own ship: real thrust; other ships: speed, as engine_glow_value above). Idle = 0.2, so that is level 0.
             // (on with custom models, off without them, or when the host does not allow them: the glow belongs to the models)
-            if (obj->type == OBJ_PLAYER && obj != Viewer && !(Players[obj->id].flags & PLAYER_FLAGS_CLOAKED) &&
+            if (obj->type == OBJ_PLAYER && obj != Viewer && !ogl_xray_redrawing && !(Players[obj->id].flags & PLAYER_FLAGS_CLOAKED) &&
                 GameCfg.UseCustomModels &&
                 (!(Game_mode & GM_MULTI) || Newdemo_state == ND_STATE_PLAYBACK || Netgame.AllowCustomModelsTextures)) {
                 // by speed (not thrust, which is all or nothing on a key and dips at full speed), eased so it neither
@@ -1791,7 +1795,7 @@ int chasecam_reticle_drop(int canvas_h)
 
 int chasecam_available(void)
 {
-    return !(Game_mode & GM_MULTI) && Newdemo_state == ND_STATE_NORMAL && !Player_is_dead && !Endlevel_sequence;
+    return !(Game_mode & GM_MULTI) && (Newdemo_state == ND_STATE_NORMAL || newdemo_is_dem2_recording()) && !Player_is_dead && !Endlevel_sequence;
 }
 
 int chasecam_on(void)
@@ -1817,7 +1821,7 @@ void chasecam_update(void)
     fvi_info hit;
     vms_vector back, p1;
 
-    if (!Chase_cam_on || (Game_mode & GM_MULTI) || Newdemo_state != ND_STATE_NORMAL || Player_is_dead ||
+    if (!Chase_cam_on || (Game_mode & GM_MULTI) || (Newdemo_state != ND_STATE_NORMAL && !newdemo_is_dem2_recording()) || Player_is_dead ||
         Endlevel_sequence || !t || t->type != OBJ_PLAYER) {
         if (Viewer == &Chase_camera)
             Viewer = ConsoleObject;

@@ -37,6 +37,7 @@ typedef struct
 	float alpha;           /* smoke: how thick at its thickest */
 	unsigned char kind;
 	unsigned char lava;    /* smoke off lava: lit warm from below all its life */
+	unsigned char thru;    /* the observer outline: drawn in a second pass without depth, so it shows through walls */
 	unsigned char tinted;  /* a missile's trail: glows in tint, fading to grey */
 	float tint[3];
 } pt_particle;
@@ -85,11 +86,14 @@ static void pt_dir(float d[3])
 	d[2] = z;
 }
 
+static int pt_spawn_thru, pt_thru_pass; /* spawning / drawing the through-the-walls sparks */
+
 static pt_particle *pt_new(void)
 {
 	if (pt_n >= PT_MAX)
 		return NULL;
 	memset(&pt[pt_n], 0, sizeof(pt[0]));
+	pt[pt_n].thru = (unsigned char)pt_spawn_thru;
 	return &pt[pt_n++];
 }
 
@@ -788,7 +792,7 @@ void ogl_particles_draw(void)
 
 	/* smoke first (back to front), then the glowing streaks */
 	for (i = 0; i < pt_n; i++)
-		if (pt[i].kind == PT_SMOKE)
+		if (pt[i].kind == PT_SMOKE && pt[i].thru == pt_thru_pass)
 		{
 			float e[3];
 			pt_to_view(pt[i].p, e);
@@ -843,6 +847,8 @@ void ogl_particles_draw(void)
 	for (i = 0; i < pt_n; i++)
 	{
 		const pt_particle *s = &pt[i];
+		if (s->thru != pt_thru_pass)
+			continue;
 		float e0[3], e1[3], tail[3], dx, dy, len, nx, ny, w, q[4][3], col[4], t, heat, boost = 1.0f;
 		float trail = s->kind == PT_SPARK ? 0.07f : 0.09f;
 		if (s->kind == PT_SMOKE)
@@ -987,6 +993,7 @@ void ogl_particles_draw(void)
 	glBindBuffer(GL_ARRAY_BUFFER, pt_vbo);
 	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(float) * 10 * n_verts, pt_verts, GL_STREAM_DRAW);
 	glEnable(GL_DEPTH_TEST);
+	glDepthFunc(pt_thru_pass ? GL_GREATER : GL_LEQUAL); /* the through-the-walls sparks: only where a wall is nearer */
 	glDepthMask(GL_FALSE);
 	glDisable(GL_CULL_FACE);
 	glEnable(GL_BLEND);
@@ -1019,4 +1026,45 @@ void ogl_particles_draw(void)
 	if (cull_on) glEnable(GL_CULL_FACE);
 	if (!depth_on) glDisable(GL_DEPTH_TEST);
 	glDepthMask(dmask);
+	glDepthFunc(GL_LEQUAL); /* the through-walls pass leaves it GREATER */
+}
+
+/* Observer outline (shieldfx.c): a hit spark burst that shows through walls, and its draw pass (after the normal particles) */
+void ogl_particles_explosion_thru(const float pos[3], float size)
+{
+	int first_new = pt_n, i;
+	pt_spawn_thru = 1;
+	ogl_particles_explosion(pos, size, OGL_PT_IMPACT, NULL);
+	pt_spawn_thru = 0;
+	for (i = first_new; i < pt_n; i++)
+	{
+		pt[i].life *= 7.0f;   /* they stick: long enough to look at, through a wall */
+		pt[i].v[0] *= 0.2f; pt[i].v[1] *= 0.2f; pt[i].v[2] *= 0.2f; /* and hang near the hit */
+		pt[i].size *= 1.6f;
+	}
+}
+
+void ogl_particles_draw_thru(void)
+{
+	int i, any = 0, saved_eng = pt_neng, saved_heat = pt_nheat;
+	for (i = 0; i < pt_n; i++)
+		if (pt[i].thru) { any = 1; break; }
+	if (!any)
+		return;
+	pt_neng = 0;
+	pt_nheat = 0;
+	pt_thru_pass = 1;
+	ogl_particles_draw();
+	pt_thru_pass = 0;
+	pt_neng = saved_eng;
+	pt_nheat = saved_heat;
+}
+
+int ogl_particles_count(void) { return pt_n; }
+
+/* Level start: build the particle shader now, not at the first explosion (that stall was a visible hitch mid-fight) */
+void ogl_particles_warm(void)
+{
+	if (ogl_particles_enabled())
+		(void)pt_ready();
 }

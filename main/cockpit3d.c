@@ -1369,7 +1369,7 @@ void cockpit3d_draw(void)
 	// With the shader the moving lights come in from where they are (below), so the room light
 	// leaves them out; the fixed-function fallback keeps the old all-round mix.
 	Object_light_skip_dynamic = use_shader;
-	light = compute_object_light(Viewer, NULL);
+	light = compute_object_light(chasecam_active() ? ConsoleObject : Viewer, NULL); // the chase camera is not in Objects[], so its light index would be wild
 	Object_light_skip_dynamic = 0;
 	lr = c3d_clampf(f2fl(light.r), c3d_cfg.min_light, 1.0f);
 	lg = c3d_clampf(f2fl(light.g), c3d_cfg.min_light, 1.0f);

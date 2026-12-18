@@ -38,6 +38,8 @@ static void net_udp_my_port_default(void)
 {
     if (GameArg.MplUdpMyPort != 0)
         snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", GameArg.MplUdpMyPort);
+        else if (GameCfg.NetMyPort > 0 && GameCfg.NetMyPort <= 65535)
+        snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", GameCfg.NetMyPort);
     else
         snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", UDP_PORT_DEFAULT);
 }
@@ -57,7 +59,7 @@ char UDP_HostPort[6] = "";
 
 static void net_udp_host_port_default(void)
 {
-    snprintf(UDP_HostPort, sizeof(UDP_HostPort), "%d", GameArg.MplUdpHostPort != 0 ? GameArg.MplUdpHostPort : UDP_PORT_DEFAULT);
+    snprintf(UDP_HostPort, sizeof(UDP_HostPort), "%d", GameArg.MplUdpHostPort != 0 ? GameArg.MplUdpHostPort : (GameCfg.NetHostPort > 0 && GameCfg.NetHostPort <= 65535 ? GameCfg.NetHostPort : UDP_PORT_DEFAULT));
 }
 
 static void net_udp_host_port_init(void)
@@ -162,6 +164,7 @@ static void net_udp_more_apply(newmenu_item *m)
     if (opt_allow_custom_textures >= 0) Netgame.AllowCustomTextures = MV(opt_allow_custom_textures);
     if (opt_reduced_flash >= 0) Netgame.ReducedFlash = MV(opt_reduced_flash);
     if (opt_slikenet_only >= 0) Netgame.SlikenetOnly = MV(opt_slikenet_only);
+    GameCfg.SlikenetOnly = Netgame.SlikenetOnly;
     if (opt_allowcolor >= 0) Netgame.AllowColoredLighting = MV(opt_allowcolor);
     if (opt_allow_shield_effects >= 0) Netgame.AllowShieldEffects = MV(opt_allow_shield_effects);
     if (opt_allow_particles >= 0) Netgame.AllowParticles = MV(opt_allow_particles);
@@ -343,12 +346,8 @@ rebuild:
     opt_reduced_flash=opt;
     m[opt].type = NM_TYPE_CHECK; m[opt].text = "Reduced flash effects"; m[opt].value = Netgame.ReducedFlash; opt++;
 
-    m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
-    m[opt].type = NM_TYPE_TEXT; m[opt].text = "OpenGL Additions"; opt++;
-
     // off = coloured dynamic light and HDR off for every player in this game
-    opt_allowcolor = opt;
-    m[opt].type = NM_TYPE_CHECK; m[opt].text = "Enable Lighting Effects"; m[opt].value = Netgame.AllowColoredLighting; opt++;
+    opt_allowcolor = -1; // the old coloured dynamic lighting host option: hidden, always off
     opt_allow_shield_effects=-1; // 1.1 compat: hidden, off
     // off = no smoke, sparks or heat shimmer for anybody (smoke can blind a player)
     opt_allow_particles=-1; // 1.1 compat: hidden, off
@@ -360,6 +359,7 @@ rebuild:
         if (Netgame.EnhancedTurningMax >= 16) strcpy(TurnLimitText, "Max Turn Limit: Uncapped"); else sprintf(TurnLimitText, "Max Turn Limit: %d", Netgame.EnhancedTurningMax);
         m[opt].type = NM_TYPE_SLIDER; m[opt].text = TurnLimitText; m[opt].value = Netgame.EnhancedTurningMax; m[opt].min_value = 0; m[opt].max_value = 16; opt++;
     }
+
 
     Assert(opt <= SDL_arraysize(m));
 
@@ -740,7 +740,7 @@ void netgame_set_defaults(void)
     Netgame.NoFriendlyFire = 0;
     Netgame.RetroProtocol = 1;
     Netgame.RespawnConcs = 0;
-    Netgame.AllowColoredLighting = 1; // Enhanced Lighting Effects allowed
+    Netgame.AllowColoredLighting = 0; // the old coloured dynamic lighting is always off
     Netgame.FairColors = 0;
     Netgame.BlackAndWhitePyros = 1;
     Netgame.PrimaryDupFactor = 0;
@@ -756,7 +756,7 @@ void netgame_set_defaults(void)
     Netgame.LimitProxDup = 0;
     Netgame.ReducedGauss = 0;
     Netgame.AllowParticles = 0;
-    Netgame.SlikenetOnly = 0;
+    Netgame.SlikenetOnly = GameCfg.SlikenetOnly; // the last state, ticked on a fresh install
     Netgame.AllowShieldEffects = 0;
     Netgame.AllowEnhancedTurning = 0;
     Netgame.EnhancedTurningMax = 16;

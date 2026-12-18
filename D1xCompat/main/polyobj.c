@@ -741,6 +741,7 @@ static void custom_ship_textures(int model_num, bitmap_index alt_textures[])
 
 //draw a polygon model
 
+extern int ogl_xray_flat; /* arch/ogl: the observer outline pass draws flat classic models */
 void draw_polygon_model(vms_vector *pos,vms_matrix *orient,vms_angvec *anim_angles,int model_num,int flags,g3s_lrgb light,fix *glow_values,bitmap_index alt_textures[])
 {
 	polymodel *po, *custom;

@@ -32,6 +32,7 @@ typedef struct Cfg
 	int OrigTrackOrder;
 	int HDSounds; // D1: D2 Sound Occlusion: closed doors block sound, and Sounds/HD/d2_*.wav versions play
 	int MusicType;
+	int NetHostPort, NetMyPort, SlikenetOnly; // last used game ports and the host SLikeNet only box (descent.cfg)
 	int CMLevelMusicPlayOrder;
 	int CMLevelMusicTrack[2];
 	char CMLevelMusicPath[PATH_MAX+1];

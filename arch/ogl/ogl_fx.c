@@ -1481,3 +1481,5 @@ void ogl_fx_scene_end(void)
 	}
 	fx_ppl_on = 0;
 }
+
+int ogl_fx_light_count(void) { return fx_nlights; }

@@ -741,8 +741,193 @@ void ogl_vivid_rgb(float rgb[3], float vivid)
 			rgb[i] = 0;
 	}
 }
+// ---- Observer outline (Ctrl+O): ships drawn as one flat colour, only where a wall is in front of them
+int ogl_xray_skin = -1;        // the colour skin (0-7) of the ship the outline pass is drawing; -1: not known
+int ogl_xray_style;           // observer outline look: 0 the solid ship, 1 a glowing line round it
+int ogl_xray_flat;            // 1 while the outline pass runs: the model's faces are drawn flat (see g3_draw_poly / g3_draw_tmap)
+static float ogl_xray_rgba[4];
+static GLint ogl_xray_prev_func, ogl_xray_prev_blend_src, ogl_xray_prev_blend_dst;
+static GLboolean ogl_xray_prev_blend, ogl_xray_prev_depthmask;
+
+void ogl_xray_begin(float r, float g, float b, float a)
+{
+	glGetIntegerv(GL_DEPTH_FUNC, &ogl_xray_prev_func);
+	glGetIntegerv(GL_BLEND_SRC, &ogl_xray_prev_blend_src);
+	glGetIntegerv(GL_BLEND_DST, &ogl_xray_prev_blend_dst);
+	ogl_xray_prev_blend = glIsEnabled(GL_BLEND);
+	glGetBooleanv(GL_DEPTH_WRITEMASK, &ogl_xray_prev_depthmask);
+	ogl_xray_rgba[0] = r; ogl_xray_rgba[1] = g; ogl_xray_rgba[2] = b; ogl_xray_rgba[3] = a;
+	glUseProgram(0);
+	glDepthFunc(GL_GREATER);            // only where something nearer (a wall) is already drawn
+	// the outline is the same shape at the same place as the real ship: pushed a hair toward the camera (in depth only), it never
+	// passes against the ship itself (that flickered), and a wall in front of it still does
+	glEnable(GL_POLYGON_OFFSET_FILL);
+	glEnable(GL_POLYGON_OFFSET_LINE);
+	glPolygonOffset(-3.0f, -800.0f);
+	glDepthMask(GL_FALSE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE);  // glows over the wall
+	ogl_xray_flat = 1;
+}
+
+static int ogl_xray_nhits;
+static void ogl_xray_nhits_clear(void) { ogl_xray_nhits = 0; }
+
+void ogl_xray_end(void)
+{
+	ogl_xray_nhits_clear();
+	ogl_xray_flat = 0;
+	glDisable(GL_POLYGON_OFFSET_FILL);
+	glDisable(GL_POLYGON_OFFSET_LINE);
+	glDepthFunc(ogl_xray_prev_func);
+	glDepthMask(ogl_xray_prev_depthmask);
+	glBlendFunc(ogl_xray_prev_blend_src, ogl_xray_prev_blend_dst);
+	if (!ogl_xray_prev_blend)
+		glDisable(GL_BLEND);
+}
+
+// Where a ship was hit lately its outline goes red: hit directions (view space, x y z) and how strong (w), and the ship's centre
+static float ogl_xray_hit[4][4], ogl_xray_centre[3];
+
+static float ogl_xray_whit[4][4];
+void ogl_xray_hits(int n, const float hit[][4], const float centre[3], const float whit[][4])
+{
+	int i;
+	ogl_xray_nhits = n > 4 ? 4 : n;
+	{ int k; for (k = 0; k < ogl_xray_nhits; k++) { ogl_xray_whit[k][0] = whit[k][0]; ogl_xray_whit[k][1] = whit[k][1]; ogl_xray_whit[k][2] = whit[k][2]; ogl_xray_whit[k][3] = whit[k][3]; } }
+	for (i = 0; i < ogl_xray_nhits; i++) {
+		ogl_xray_hit[i][0] = hit[i][0]; ogl_xray_hit[i][1] = hit[i][1]; ogl_xray_hit[i][2] = -hit[i][2]; ogl_xray_hit[i][3] = hit[i][3];
+	}
+	ogl_xray_centre[0] = centre[0]; ogl_xray_centre[1] = centre[1]; ogl_xray_centre[2] = -centre[2];
+}
+
+// After the outline of a ship: the ship itself is drawn again, opaque, over its own tint (it covers the parts of the outline that
+// lie behind the ship's own surfaces); a wall in front of it still hides it, so only the through-the-wall parts keep the outline.
+int ogl_xray_redrawing; // 1 while a ship is redrawn over its outline: its glows and flame disc are not drawn a second time
+static GLboolean ogl_xray_redraw_blend, ogl_xray_redraw_mask;
+static GLint ogl_xray_redraw_src, ogl_xray_redraw_dst;
+void ogl_xray_redraw_begin(void)
+{
+	ogl_xray_redrawing = 1;
+	ogl_xray_redraw_blend = glIsEnabled(GL_BLEND);
+	glGetBooleanv(GL_DEPTH_WRITEMASK, &ogl_xray_redraw_mask);
+	glEnable(GL_BLEND);
+	glGetIntegerv(GL_BLEND_SRC, &ogl_xray_redraw_src);
+	glGetIntegerv(GL_BLEND_DST, &ogl_xray_redraw_dst);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_TRUE);
+	glDepthFunc(GL_LEQUAL);
+}
+
+void ogl_xray_redraw_end(void)
+{
+	ogl_xray_redrawing = 0;
+	glDepthMask(ogl_xray_redraw_mask);
+	glBlendFunc(ogl_xray_redraw_src, ogl_xray_redraw_dst);
+	if (!ogl_xray_redraw_blend)
+		glDisable(GL_BLEND);
+}
+
+// A bright white four-pointed star at a view-space point (g3 x, y, z): the hit glint on an outlined ship. Seen through walls.
+void ogl_xray_star(float x, float y, float z, float size, float alpha)
+{
+	// long thin cross, a shorter one on the diagonals, and a small hot core: each a thin diamond or square of triangles
+	static const float arm[3][4][2] = {
+		{ { 0.0f, 1.0f }, { 0.07f, 0.0f }, { 0.0f, -1.0f }, { -0.07f, 0.0f } },
+		{ { 1.0f, 0.0f }, { 0.0f, 0.07f }, { -1.0f, 0.0f }, { 0.0f, -0.07f } },
+		{ { 0.0f, 0.22f }, { 0.22f, 0.0f }, { 0.0f, -0.22f }, { -0.22f, 0.0f } }
+	};
+	static const float len[3] = { 1.0f, 1.0f, 1.0f };
+	GLfloat vertex_array[30 * 3], color_array[30 * 4];
+	GLboolean depth = glIsEnabled(GL_DEPTH_TEST), blend = glIsEnabled(GL_BLEND);
+	GLint src, dst;
+	int a, v = 0, k;
+	const float diag = 0.7071f;
+
+	for (a = 0; a < 5; a++) {
+		const float (*q)[2] = arm[a < 3 ? a : 0];
+		float cs = 1.0f, sn = 0.0f, scale = len[a < 3 ? a : 0];
+		static const float tri[6] = { 0, 1, 2, 0, 2, 3 };
+		if (a == 3) { cs = diag; sn = diag; scale = 0.55f; q = arm[0]; }       // the two diagonal arms, half as long
+		if (a == 4) { cs = diag; sn = -diag; scale = 0.55f; q = arm[0]; }
+		for (k = 0; k < 6; k++, v++) {
+			float px = q[(int)tri[k]][0] * scale * size, py = q[(int)tri[k]][1] * scale * size;
+			vertex_array[v * 3]     = x + px * cs - py * sn;
+			vertex_array[v * 3 + 1] = y + px * sn + py * cs;
+			vertex_array[v * 3 + 2] = -z;
+			color_array[v * 4] = 1.0f; color_array[v * 4 + 1] = 1.0f; color_array[v * 4 + 2] = 1.0f;
+			color_array[v * 4 + 3] = alpha * (a < 2 ? 1.0f : 0.7f);
+		}
+	}
+	glGetIntegerv(GL_BLEND_SRC, &src);
+	glGetIntegerv(GL_BLEND_DST, &dst);
+	glUseProgram(0);
+	OGL_DISABLE(TEXTURE_2D);
+	glDisable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_COLOR_ARRAY);
+	glVertexPointer(3, GL_FLOAT, 0, vertex_array);
+	glColorPointer(4, GL_FLOAT, 0, color_array);
+	glDrawArrays(GL_TRIANGLES, 0, v);
+	glDisableClientState(GL_VERTEX_ARRAY);
+	glDisableClientState(GL_COLOR_ARRAY);
+	glBlendFunc(src, dst);
+	if (!blend)
+		glDisable(GL_BLEND);
+	if (depth)
+		glEnable(GL_DEPTH_TEST);
+}
+
+// for the custom (xmodel) ships: the outline colour and the hits in world space
+void ogl_xray_get(float rgba[4], int *n, float hit[][4])
+{
+	int k;
+	rgba[0] = ogl_xray_rgba[0]; rgba[1] = ogl_xray_rgba[1]; rgba[2] = ogl_xray_rgba[2]; rgba[3] = ogl_xray_rgba[3];
+	*n = ogl_xray_nhits;
+	for (k = 0; k < ogl_xray_nhits; k++) { hit[k][0] = ogl_xray_whit[k][0]; hit[k][1] = ogl_xray_whit[k][1]; hit[k][2] = ogl_xray_whit[k][2]; hit[k][3] = ogl_xray_whit[k][3]; }
+}
+
+static void ogl_xray_fan(int nv, g3s_point **pointlist)
+{
+	GLfloat vertex_array[128 * 3], color_array[128 * 4];
+	int c, h;
+
+	if (nv > 128)
+		return;
+	for (c = 0; c < nv; c++) {
+		float x = f2glf(pointlist[c]->p3_vec.x), y = f2glf(pointlist[c]->p3_vec.y), z = -f2glf(pointlist[c]->p3_vec.z);
+		float vx = x - ogl_xray_centre[0], vy = y - ogl_xray_centre[1], vz = z - ogl_xray_centre[2];
+		float len = sqrtf(vx * vx + vy * vy + vz * vz), red = 0.0f;
+		vertex_array[c * 3] = x; vertex_array[c * 3 + 1] = y; vertex_array[c * 3 + 2] = z;
+		if (len > 1e-4f)
+			for (h = 0; h < ogl_xray_nhits; h++) {
+				float d = (vx * ogl_xray_hit[h][0] + vy * ogl_xray_hit[h][1] + vz * ogl_xray_hit[h][2]) / len;
+				float t = (d - 0.35f) / 0.5f;           // facing the hit: red; fading out round it
+				t = t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t);
+				t *= ogl_xray_hit[h][3];
+				if (t > red)
+					red = t;
+			}
+		color_array[c * 4]     = ogl_xray_rgba[0] + (1.0f - ogl_xray_rgba[0]) * red;
+		color_array[c * 4 + 1] = ogl_xray_rgba[1] * (1.0f - red) + 0.05f * red;
+		color_array[c * 4 + 2] = ogl_xray_rgba[2] * (1.0f - red) + 0.05f * red;
+		color_array[c * 4 + 3] = ogl_xray_rgba[3] + (0.95f - ogl_xray_rgba[3]) * red;
+	}
+	OGL_DISABLE(TEXTURE_2D);
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glEnableClientState(GL_COLOR_ARRAY);
+	glVertexPointer(3, GL_FLOAT, 0, vertex_array);
+	glColorPointer(4, GL_FLOAT, 0, color_array);
+	glDrawArrays(GL_TRIANGLE_FAN, 0, nv);
+	glDisableClientState(GL_VERTEX_ARRAY);
+	glDisableClientState(GL_COLOR_ARRAY);
+}
+
 bool g3_draw_poly(int nv,g3s_point **pointlist)
 {
+	if (ogl_xray_flat) { ogl_xray_fan(nv, pointlist); return 1; }
 	int c, index3, index4;
 	float color_r, color_g, color_b, color_a;
 	GLfloat vertex_array[MAX_VERTS * 3], color_array[MAX_VERTS * 4];
@@ -821,6 +1006,7 @@ extern void (*tmap_drawer_ptr)(grs_bitmap *bm,int nv,g3s_point **vertlist);
  */ 
 bool g3_draw_tmap(int nv,g3s_point **pointlist,g3s_uvl *uvl_list,g3s_lrgb *light_rgb,grs_bitmap *bm)
 {
+	if (ogl_xray_flat) { ogl_xray_fan(nv, pointlist); return 1; }
 	int c, index2, index3, index4;
 	GLfloat vertex_array[MAX_VERTS * 3], color_array[MAX_VERTS * 4], texcoord_array[MAX_VERTS * 2];
 	GLfloat color_alpha = 1.0;

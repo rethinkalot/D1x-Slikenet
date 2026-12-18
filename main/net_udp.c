@@ -2770,7 +2770,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
         buf[len] = Netgame.NoFriendlyFire;						len++;
         buf[len] = Netgame.RetroProtocol;						len++;
         buf[len] = Netgame.RespawnConcs;						len++;
-        buf[len] = Netgame.AllowColoredLighting; 				len++; 
+        buf[len] = 0; /* old coloured dynamic lighting: never offered to anyone */ 				len++; 
         buf[len] = Netgame.FairColors;			 				len++; 		
         buf[len] = Netgame.BlackAndWhitePyros; 				len++; 
         buf[len] = Netgame.SpawnStyle;		                len++; 
@@ -3011,7 +3011,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
         Netgame.NoFriendlyFire = data[len];						len++;
         Netgame.RetroProtocol = data[len];						len++; 
         Netgame.RespawnConcs  = data[len];						len++; 
-        Netgame.AllowColoredLighting = data[len];				len++; 
+        Netgame.AllowColoredLighting = 0; /* ignored: the old coloured dynamic lighting is not used */				len++; 
         Netgame.FairColors = data[len];							len++; 
         Netgame.BlackAndWhitePyros = data[len];				len++; 
         Netgame.SpawnStyle = data[len];				len++; 
@@ -3711,6 +3711,7 @@ int net_udp_start_game(void)
     net_udp_leave_snapshot_valid = 0;
     net_udp_telemetry_reset();
 
+    GameCfg.NetHostPort = atoi(UDP_HostPort); // remembered for the next time
     i = udp_open_socket(0, atoi(UDP_HostPort));
 
     if (i != 0)

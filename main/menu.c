@@ -928,12 +928,13 @@ static int res_in_filter(u_int32_t mode)
 }
 
 // The shapes the arrow keys step through in the aspect field; 0x0 = every shape
-static const char *const res_aspect_presets[] = { "0x0", "4x3", "5x4", "16x10", "16x9", "21x9" };
+static const char *const res_aspect_presets[] = { "0x0", "4x3", "5x4", "16x10", "16x9", "21x9", "32x9" };
 #define RES_NUM_ASPECT_PRESETS (sizeof(res_aspect_presets) / sizeof(res_aspect_presets[0]))
 
 // Common 16:9 and 16:10 sizes always offered in the list (monitors rarely list them; they work windowed)
 static const u_int32_t res_small_wide[] = { SM(960, 540), SM(854, 480),
-	SM(1024, 640), SM(1152, 720), SM(1280, 800), SM(1440, 900), SM(1680, 1050) };
+	SM(1024, 640), SM(1152, 720), SM(1280, 800), SM(1440, 900), SM(1680, 1050),
+	SM(2560, 1080), SM(3440, 1440), SM(3840, 1080), SM(3840, 1600), SM(5120, 1440), SM(5120, 2160), SM(2176, 918), SM(3840, 2160) };
 #define RES_NUM_SMALL_WIDE (sizeof(res_small_wide) / sizeof(res_small_wide[0]))
 
 // The modes the monitor lists, while the menu is open (the arrows in the resolution field step through them)
@@ -2012,7 +2013,7 @@ int graphics_config_menuset(newmenu *menu, d_event *event, void *userdata)
 	{
 		case EVENT_NEWMENU_CHANGED:
 #ifdef OGL
-			if (citem == opt_gr_fov) // live: label and view follow the slider
+			if (opt_gr_fov >= 0 && citem == opt_gr_fov) // live: label and view follow the slider
 			{
 				GameCfg.FOV = 90 + 2 * items[opt_gr_fov].value;
 				snprintf(gr_fov_label, sizeof(gr_fov_label), "FOV: %d", GameCfg.FOV);
@@ -2072,11 +2073,16 @@ void graphics_config()
 	m[nitems].type = NM_TYPE_RADIO; m[nitems].text = "Anisotropic"; m[nitems].value = 0; m[nitems].group = 0; nitems++;
 	// FOV 90-120, 2 degrees per notch (live: the label and the view follow the slider).
 	// In non-co-op multiplayer the slider stops at 110 (the most those games allow), showing what you get.
-	snprintf(gr_fov_label, sizeof(gr_fov_label), "FOV: %d", game_fov());
-	opt_gr_fov = nitems;
-	gr_fov_shown = (game_fov() - 90) / 2;
-	m[nitems].type = NM_TYPE_SLIDER; m[nitems].text = gr_fov_label; m[nitems].value = gr_fov_shown; m[nitems].min_value = 0; m[nitems].max_value = (game_fov_max() - 90) / 2; nitems++;
-	m[nitems].type = NM_TYPE_TEXT; m[nitems].text = ""; nitems++;
+	if (game_fov_available())
+	{
+		snprintf(gr_fov_label, sizeof(gr_fov_label), "FOV: %d", game_fov());
+		opt_gr_fov = nitems;
+		gr_fov_shown = (game_fov() - 90) / 2;
+		m[nitems].type = NM_TYPE_SLIDER; m[nitems].text = gr_fov_label; m[nitems].value = gr_fov_shown; m[nitems].min_value = 0; m[nitems].max_value = (game_fov_max() - 90) / 2; nitems++;
+		m[nitems].type = NM_TYPE_TEXT; m[nitems].text = ""; nitems++;
+	}
+	else
+		opt_gr_fov = -1; // wider than 16:9: no FOV slider
 #endif
 	opt_gr_brightness = nitems;
 	m[nitems].type = NM_TYPE_SLIDER; m[nitems].text = TXT_BRIGHTNESS; m[nitems].value = gr_palette_get_gamma(); m[nitems].min_value = 0; m[nitems].max_value = 16; nitems++;
@@ -2095,7 +2101,7 @@ void graphics_config()
 	// (dynlightcolor=, HDR=).
 	opt_gr_dynlightcolor = nitems;
 	opt_gr_hdr = -1;
-	opt_gr_enhlight_was = PlayerCfg.DynLightColor && GameCfg.Hdr;
+	opt_gr_enhlight_was = GameCfg.Hdr;
 	m[nitems].type = NM_TYPE_CHECK; m[nitems].text = "Enhanced Lighting Effects"; m[nitems].value = opt_gr_enhlight_was; nitems++;
 	// Enhanced Explosions: sparks, embers, smoke and heat shimmer (ogl_particles)
 	opt_gr_explosions = nitems;
@@ -2190,7 +2196,7 @@ void graphics_config()
 	// both together; left as they were unless the switch was changed (one off and the
 	// other on in the config files shows the switch off)
 	if (opt_gr_dynlightcolor >= 0 && m[opt_gr_dynlightcolor].value != opt_gr_enhlight_was)
-		PlayerCfg.DynLightColor = GameCfg.Hdr = m[opt_gr_dynlightcolor].value;
+		GameCfg.Hdr = m[opt_gr_dynlightcolor].value;
 	GameCfg.EnhancedExplosions = m[opt_gr_explosions].value;
 	// The VSync item only exists when the backend supports vsync, so only read it
 	// back in that case. opt_gr_vsync is -1 otherwise (see graphics_config).
@@ -2216,7 +2222,7 @@ void graphics_config()
 	if (opt_gr_disablecockpit >= 0)
 		PlayerCfg.DisableCockpit = m[opt_gr_disablecockpit].value;
 #ifdef OGL
-	if (m[opt_gr_fov].value != gr_fov_shown) // only when moved: opening the menu in an anarchy game keeps your wider setting for later
+	if (opt_gr_fov >= 0 && m[opt_gr_fov].value != gr_fov_shown) // only when moved: opening the menu in an anarchy game keeps your wider setting for later
 		GameCfg.FOV = 90 + 2 * m[opt_gr_fov].value;
 #endif
 
