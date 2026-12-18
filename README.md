@@ -4,6 +4,12 @@ Compatible with [D1x Raytracer](https://github.com/rethinkalot/D1x-Raytracer/tre
 
 ## Multiplayer
 
+- **D1x-SLikeNet 1.1 Plays With Redux 1.1**
+Protocol 30005, so it joins and hosts Redux 1.1 games, with plain UDP as the fallback when a SLikeNet link cannot come up. The host option SLikeNet only allows 90 packets per second but turns Redux 1.1 players away; without it the limit is 40. UPnP opens UDP 42424 on your router if UPnP is switched on.
+
+- **D1x-SLikeNet 1.2: SLikeNet Only, No UDP Fallback**
+The game runs over the SLikeNet lane after the menu and there is no plain UDP fallback, so a player whose link fails is reported and removed. Only approved PIG files can join. Not compatible with Redux or the 1.1 build.
+
 - **Faster, steadier netcode.** In-game traffic now runs over SLikeNet for ship positions and combat actions. Lobby, joining, discovery and observers share the same single port (42424 by default), so there is nothing extra to open.
 - **Real delivery modes.** Late or out-of-order position packets are dropped and the newest wins. Important game data is delivered reliably and in order, and the rest stays unreliable. The acknowledgement counter is now 32-bit, so long games don't wrap it.
 - **Up to 90 packets per second.** The Packets Per Second setting (10-90) now holds its target even when frames run late.
@@ -120,6 +126,9 @@ Fresh installs now start at 960x540 (16:9) instead of the old 640x480, and so do
 
 ## Features
 
+- **Two Builds In One Zip: 1.1 And 1.2**
+The download holds D1x-SLikeNet1.1.exe and D1x-SLikeNet1.2.exe. Play 1.1 to join Redux 1.1 games, and 1.2 for the full OpenGL game with other 1.2 players.
+
 - **Fullscreen, Borderless And Windowed Modes**
 The Fullscreen and Borderless window boxes in Screen Resolution now give four real modes. Fullscreen alone is exclusive and keeps the mouse trapped. Fullscreen with Borderless covers your whole monitor and shows the game picture pixel for pixel in the middle, with black around it; a resolution bigger than the monitor is shrunk to fit. Borderless alone stays exactly where your window was, and a bordered window slides back on screen after a resolution change. Before, Borderless did nothing in fullscreen and a resized window could open half off the screen.
 - **24-Bit PCX Menu Backgrounds**
@@ -141,6 +150,12 @@ Type byebyemonkey in single player for a chase camera 15 units behind your ship.
 Each thruster glows twice: a round fireball that always faces you, and a flat disc fixed right behind the fan. Both are placed from the ship model, fade in and out smoothly, and brighten by speed in three stages: 40% at 58, 65% at 76 and full at 95. They are always on with custom models, whatever the particles option says, and off without custom models.
 
 ## OpenGL
+
+- **D1x-SLikeNet 1.1 Keeps Lighting Minimal**
+One Enhanced Lighting box: on gives coloured per-pixel light, HDR, bloom and bump maps; off is the stock Redux look with no colour. Sparks, embers and engine glow stay on either way. Enhanced Turning, the FOV slider, shield bubbles, smoke and heat shimmer are not in this build.
+
+- **D1x-SLikeNet 1.2 Has Full OpenGL Integration**
+Shield bubbles, smoke trails, smoke explosions, heat shimmer, Enhanced Turning and the FOV slider, all with the full lighting.
 
 What we did to the OpenGL renderer: the effects, shields, cockpit and light we added or reworked.
 
@@ -194,6 +209,9 @@ A host option with a Max Turn Limit.
 Change Map is no longer host-only: it also works in a single-player game.
 
 ## DXA Graphics
+
+- **New Door Textures**
+Doors 08, 12 and 28 now have clean supertransparent openings with no blended pixels on the edges. Download the new Models-n-Textures pack (XTEXTURES.DXA) to see them.
 
 - **New HD Menu Box Pictures In D1-GFX.DXA**
 Five new stone pictures, one per box shape: scoresb-tall (648x720), scoresb-square (900x720), scoresb-std (1152x720), scoresb-wide (1440x720) and scoresb-strip (2160x720). Each menu box picks the one closest to its shape and fits it corner to corner, so the bevel shows on all four sides instead of the picture being zoomed into its top-left corner. Download the new D1-GFX.DXA from the Models-n-Textures pack to get them; without it the boxes use the plain scoresb.pcx.
