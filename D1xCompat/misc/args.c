@@ -175,7 +175,7 @@ void ReadCmdArgs(void)
 #ifdef OGL
 	// OpenGL Options
 
-	GameArg.OglFixedFont 		= 1; /* baked default: same as -gl_fixedfont */
+	GameArg.OglFixedFont 		= !FindArg("-gl_scalefont"); /* fixed (small) by default; -gl_scalefont scales fonts to the resolution */
 #endif
 
 	// Multiplayer Options
@@ -311,7 +311,7 @@ void ReadCmdArgs(void)
 	GameArg.GameLogTimeStamp	= FindArg("-gamelog_timestamp");
 	GameArg.GameLogSplit		= FindArg("-gamelog_split");
 	GameArg.DemoLog		= 1; /* baked default: same as -demolog */
-	GameArg.FpsLog		= !FindArg("-nofpslog"); /* baked default: the frame log is on (-nofpslog turns it off) */
+	GameArg.FpsLog		= FindArg("-fpslog"); /* 1.1 compat: the frame log is off by default so gamelog.txt stays readable; -fpslog turns it on */
 	GameArg.HudLog		= FindArg("-hudlog");
 	GameArg.MemLogTimeStamp	= FindArg("-memlog_timestamp");
 	GameArg.MemLogSplit		= FindArg("-memlog_split");

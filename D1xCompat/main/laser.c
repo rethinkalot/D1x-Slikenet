@@ -345,16 +345,38 @@ int Laser_create_new( vms_vector * direction, vms_vector * position, int segnum,
 	volume = F1_0;
 	if (Weapon_info[obj->id].flash_sound > -1 )	{
 		if (make_sound)	{
-			if ( fire_sound_is_local(parent) )	{
-				if (weapon_type == VULCAN_ID && !gauss_mode())	// Make your own vulcan gun  1/2 as loud. (Gauss: full, as in D2)
+			// a ship's guns sound from its center, not from the one muzzle off to the side
+			object *at = Objects[parent].type == OBJ_PLAYER && GameCfg.HDSounds ? &Objects[parent] : obj;
+			extern float digi_mixer_next_gain;
+			extern int Digi_follow_door, Digi_no_jump;
+			int own = parent == Players[Player_num].objnum;
+			// all gunfire -11 dB (heard, effects slider 5), ships and robots, cockpit and third person
+			digi_mixer_next_gain = 0.568f;
+			if (weapon_type == FLARE_ID)
+				digi_mixer_next_gain *= 1.122f;	// flare 1 dB up
+			if (weapon_type < 4 || weapon_type == PROXIMITY_ID)
+				digi_mixer_next_gain *= 1.189f;	// laser shots and mine laying 1.5 dB up
+			if (weapon_type == MEGA_ID)
+				digi_mixer_next_gain *= 1.122f;	// mega launch 1 dB up
+			if (weapon_type == SPREADFIRE_ID)
+				digi_mixer_next_gain *= 1.259f;	// spread shots 2 dB up
+			if (weapon_type == VULCAN_ID && gauss_mode())
+				digi_mixer_next_gain *= 1.122f;	// gauss shots 1 dB up
+			if (!own && weapon_type == SMART_ID)
+				digi_mixer_next_gain *= 1.189f;	// another player's smart missile launch 1.5 dB up
+			if (!own && Objects[parent].type == OBJ_PLAYER) {	// other ships' guns behave like the doors: follow, never over full
+				Digi_follow_door = 1;
+				Digi_no_jump = 1;
+			}
+			if ( fire_sound_is_local(parent) || (GameCfg.HDSounds && parent == Players[Player_num].objnum) )	{	// your own gun in third person too: placed, it went over full volume
+				if (!GameCfg.HDSounds && weapon_type == VULCAN_ID && !gauss_mode())	// Make your own vulcan gun  1/2 as loud. (Gauss: full, as in D2)
 					volume = F1_0 / 2;
-				if(weapon_type == PLASMA_ID && PlayerCfg.QuietPlasma)  // Plasma's a bit loud, too
-					volume = F1_0  * 3 / 4; 
-				digi_play_sample_at( Weapon_info[obj->id].flash_sound, volume, obj->segnum, &obj->pos );
+				if (!GameCfg.HDSounds && weapon_type == PLASMA_ID && PlayerCfg.QuietPlasma)  // Plasma's a bit loud, too
+					volume = F1_0  * 3 / 4;
+				digi_play_sample_at( Weapon_info[obj->id].flash_sound, volume, at->segnum, &at->pos );
 			} else {
-				if(weapon_type == PLASMA_ID && PlayerCfg.QuietPlasma)  // Plasma's a bit loud, too
-					volume = F1_0  * 3 / 4; 
-
+				if (!GameCfg.HDSounds && weapon_type == PLASMA_ID && PlayerCfg.QuietPlasma)  // Plasma's a bit loud, too
+					volume = F1_0  * 3 / 4;
 				if(Weapon_info[obj->id].flash_sound == 22) {  // Reactor ball
 					if (is_observer())
 						volume = F1_0  * 3 / 16;
@@ -362,10 +384,17 @@ int Laser_create_new( vms_vector * direction, vms_vector * position, int segnum,
 						volume = F1_0  * 3 / 4;
 				}
 
-				digi_link_sound_to_pos( Weapon_info[obj->id].flash_sound, obj->segnum, 0, &obj->pos, 0, volume );
+				{
+					extern int Digi_follow_pan;
+					Digi_follow_pan = Objects[parent].type == OBJ_ROBOT || weapon_type == SMART_ID;
+					digi_link_sound_to_pos( Weapon_info[obj->id].flash_sound, at->segnum, 0, &at->pos, 0, volume );
+					Digi_follow_pan = 0;
+				}
 			}
 		}
 	}
+
+	{ extern float digi_mixer_next_gain; extern int Digi_follow_door, Digi_no_jump; digi_mixer_next_gain = 1.0f; Digi_follow_door = 0; Digi_no_jump = 0; }
 
 	//	WARNING! NOTE! HEY! DEBUG! ETC! --MK 10/26/94
 	//	This is John's new code to fire the laser from the gun tip so that the back end of the laser bolt is
@@ -848,6 +877,9 @@ void Laser_player_fire_spread_delay(object *obj, int laser_type, int gun_num, fi
 	//	If this weapon is supposed to be silent, set that bit!
 	if (!make_sound)
 		Objects[objnum].flags |= OF_SILENT;
+
+	if (laser_type < 4 && (gun_num == 2 || gun_num == 3))
+		Objects[objnum].flags |= OF_OUTER_BOLT;
 
 	//	If this weapon is supposed to be harmless, set that bit!
 	if (harmless)

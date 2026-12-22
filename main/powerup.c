@@ -23,6 +23,8 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include <stdio.h>
 #include <string.h>
 
+#include "config.h"
+#include "timer.h"
 #include "3d.h"
 #include "inferno.h"
 #include "object.h"
@@ -571,7 +573,24 @@ int do_powerup(object *obj)
         if (Game_mode & GM_MULTI) // Added by Rob, take this out if it turns out to be not good for net games!
             multi_send_play_sound(Powerup_info[id].hit_sound, F1_0);
         #endif
-        digi_play_sample_ship( Powerup_info[id].hit_sound, F1_0 );
+        {	// your own weapon pickups 3 dB down, and no more than 2 of them sound within 0.1 s
+            extern float digi_mixer_next_gain;
+            static fix64 first = -F1_0;
+            static int count = 0;
+            int play = 1;
+            if (id == POW_LASER || id == POW_QUAD_FIRE || id == POW_VULCAN_WEAPON || id == POW_SPREADFIRE_WEAPON || id == POW_PLASMA_WEAPON || id == POW_FUSION_WEAPON) {
+                fix64 now = timer_query();
+                if (now - first >= F1_0 / 10) {
+                    first = now;
+                    count = 0;
+                }
+                play = ++count <= 2 || !GameCfg.HDSounds;
+                digi_mixer_next_gain = 0.708f;
+            }
+            if (play)
+                digi_play_sample_ship( Powerup_info[id].hit_sound, F1_0 );
+            digi_mixer_next_gain = 1.0f;
+        }
     }
 
     return used;

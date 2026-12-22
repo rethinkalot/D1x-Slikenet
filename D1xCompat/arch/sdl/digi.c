@@ -134,7 +134,31 @@ void digi_reset() { fptr_reset(); }
 void digi_set_channel_volume(int channel, int volume) { fptr_set_channel_volume(channel, volume); }
 void digi_set_channel_pan(int channel, int pan) { fptr_set_channel_pan(channel, pan); }
 
-int  digi_start_sound(short soundnum, fix volume, int pan, int looping, int loop_start, int loop_end, int soundobj) { return fptr_start_sound(soundnum, volume, pan, looping, loop_start, loop_end, soundobj); }
+// Counts the sounds started on each channel, so a caller that keeps a channel can tell when it was reused by another sound
+#define DIGI_SERIAL_CHANNELS 64
+static unsigned digi_serial_tab[DIGI_SERIAL_CHANNELS];
+unsigned digi_channel_serial(int channel) { return (channel >= 0 && channel < DIGI_SERIAL_CHANNELS) ? digi_serial_tab[channel] : 0; }
+int  digi_start_sound(short soundnum, fix volume, int pan, int looping, int loop_start, int loop_end, int soundobj)
+{
+	int channel = fptr_start_sound(soundnum, volume, pan, looping, loop_start, loop_end, soundobj);
+	if (channel >= 0 && channel < DIGI_SERIAL_CHANNELS)
+		digi_serial_tab[channel]++;
+	{	// opt-in test log (start the game with -soundlog): every sound started, by its D1 sound number
+		static int on = -1, n = 0;
+		extern int get_int_arg(char *arg_name, int default_value);
+		extern void con_log_only(const char *fmt, ...);
+		extern unsigned char Sounds[];
+		if (on < 0) on = get_int_arg("-soundlog", 0) ? 1 : 0;
+		if (on && n < 600) {
+			int k, num = -1;
+			for (k = 0; k < 256; k++)
+				if (Sounds[k] == soundnum) { num = k; break; }
+			n++;
+			con_log_only("SNDSTART sound %d vol %d%% pan %d channel %d%s", num, (int)((double)volume * 100.0 / 65536.0), pan >> 8, channel, looping ? " looping" : "");
+		}
+	}
+	return channel;
+}
 void digi_stop_sound(int channel) { fptr_stop_sound(channel); }
 void digi_end_sound(int channel) { fptr_end_sound(channel); }
 

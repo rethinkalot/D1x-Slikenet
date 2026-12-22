@@ -3234,7 +3234,12 @@ multi_do_play_sound(const ubyte *buf)
     Assert(Players[pnum].objnum >= 0);
     Assert(Players[pnum].objnum <= Highest_object_index);
 
-    digi_link_sound_to_object( sound_num, Players[pnum].objnum, 0, volume);
+    {	// another player's pickup follows the ship's turns in the sound-test build (digiobj.c)
+        extern int Digi_follow_pickup, digi_is_pickup_sound(int sound_num);
+        Digi_follow_pickup = digi_is_pickup_sound(sound_num);
+        digi_link_sound_to_object( sound_num, Players[pnum].objnum, 0, volume);
+        Digi_follow_pickup = 0;
+    }
 }
 
 void

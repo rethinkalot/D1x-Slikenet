@@ -102,6 +102,7 @@ enum object_type_t
 #define OF_SILENT           8   // this makes no sound when it hits a wall.  Added by MK for weapons, if you extend it to other types, do it completely!
 #define OF_ATTACHED         16  // this object is a fireball attached to another object
 #define OF_HARMLESS         32  // this object does no damage.  Added to make quad lasers do 1.5 damage as normal lasers.
+#define OF_OUTER_BOLT       64  // a quad laser's outer bolt (guns 2 and 3): no wall sound
 
 // Different Weapon ID types...
 #define WEAPON_ID_LASER         0

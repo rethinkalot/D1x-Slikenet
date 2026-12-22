@@ -175,7 +175,7 @@ void ReadCmdArgs(void)
 #ifdef OGL
 	// OpenGL Options
 
-	GameArg.OglFixedFont 		= 1; /* baked default: same as -gl_fixedfont */
+	GameArg.OglFixedFont 		= !FindArg("-gl_scalefont"); /* fixed (small) by default; -gl_scalefont scales fonts to the resolution */
 #endif
 
 	// Multiplayer Options

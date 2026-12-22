@@ -74,6 +74,12 @@ add_executable (d1x-redux
     wall.c
     weapon.c
     )
+# Experimental: one-shot sounds keep following the viewer's turns while they play (see digiobj.c)
+option(DXX_MOVING_SOUND "One-shot sounds follow the viewer's turns" ON)
+if(DXX_MOVING_SOUND)
+    target_compile_definitions(d1x-redux PUBLIC DXX_MOVING_SOUND)
+endif()
+
 target_compile_definitions(d1x-redux PUBLIC
     DXX_VERSION_MAJORi=${PROJECT_VERSION_MAJOR}
     DXX_VERSION_MINORi=${PROJECT_VERSION_MINOR}

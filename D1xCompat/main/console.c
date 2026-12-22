@@ -325,6 +325,28 @@ void con_flush_log(void)
 		PHYSFS_flush(gamelog_fp);
 }
 
+void con_log_only(const char *fmt, ...)
+{
+	// Written to gamelog.txt only: never shown on the console, so the network telemetry layout stays as it is
+	va_list arglist;
+	char buffer[CON_LINE_LENGTH];
+	struct tm *lt;
+	time_t t;
+
+	if (!gamelog_fp)
+		return;
+	va_start(arglist, fmt);
+	vsnprintf(buffer, sizeof(buffer), fmt, arglist);
+	va_end(arglist);
+	t = time(NULL);
+	lt = localtime(&t);
+#ifdef _WIN32
+	PHYSFSX_printf(gamelog_fp, "%02i:%02i:%02i %s\r\n", lt->tm_hour, lt->tm_min, lt->tm_sec, buffer);
+#else
+	PHYSFSX_printf(gamelog_fp, "%02i:%02i:%02i %s\n", lt->tm_hour, lt->tm_min, lt->tm_sec, buffer);
+#endif
+}
+
 void con_init(void)
 {
 	memset(con_buffer,0,sizeof(con_buffer));

@@ -12,6 +12,7 @@
 
 // console.h pulls in pstypes.h, whose bool typedef doesn't compile as C++.
 extern "C" void con_printf(int priority, const char *fmt, ...);
+extern "C" void con_log_only(const char *fmt, ...);
 #define SLIKENET_CON_STATUS -6 // CON_NET_STATUS
 #define SLIKENET_CON_DEALLOC -7 // CON_NET_DEALLOC
 
@@ -182,6 +183,7 @@ extern "C" int slikenet_startup(unsigned short game_port, const char *bind_ip)
     peer->SetUnreliableTimeout(SLIKENET_UNRELIABLE_TIMEOUT_MS);
     lane_port = port;
     con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Lane is ACTIVE on port %u\033[0m\n", port);
+    con_log_only("SLikeNet lane ACTIVE on port %u", port);
     return 0;
 }
 
@@ -331,9 +333,13 @@ extern "C" void slikenet_connect_peer(const void *addr, int addr_len, const void
     char ip[INET_ADDRSTRLEN];
     snprintf(ip, sizeof(ip), "%s", inet_ntoa(p->addr.sin_addr));
     con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Handshake OUT: connecting to %s:%u\033[0m\n", ip, (unsigned int)p->system.GetPort());
+    con_log_only("SLikeNet dial OUT to %s:%u", ip, (unsigned int)p->system.GetPort());
     SLNet::ConnectionAttemptResult result = peer->Connect(ip, p->system.GetPort(), 0, 0);
     if (result != SLNet::CONNECTION_ATTEMPT_STARTED)
+    {
         con_printf(SLIKENET_CON_DEALLOC, "\033[32mSLikeNet Connect to %s:%u \033[31mFAILED\033[32m (error %d), retrying\033[0m\n", ip, (unsigned int)p->system.GetPort(), (int)result);
+        con_log_only("SLikeNet dial to %s:%u FAILED to start (error %d)", ip, (unsigned int)p->system.GetPort(), (int)result);
+    }
 }
 
 extern "C" int slikenet_accept_hello(const void *addr, int addr_len)
@@ -360,6 +366,7 @@ extern "C" int slikenet_accept_hello(const void *addr, int addr_len)
     {
         peers_ready++;
         con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Peer READY: %s\033[0m\n", p->system.ToString(true));
+        con_log_only("SLikeNet peer READY: %s", p->system.ToString(true));
     }
     p->ready = true;
     send_control(ID_DXX_HELLO_ACK, 0, 0, p->system);
@@ -452,6 +459,7 @@ extern "C" int slikenet_receive(void *buf, int maxlen, void *out_addr, int addr_
         plain_mutex.Unlock();
         if (n)
             con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Handshake IN: %u packets, last id %u, %u bytes, from %s\033[0m\n", n, id, len, from.ToString(true));
+            con_log_only("SLikeNet handshake IN: %u packets, last id %u, %u bytes, from %s", n, id, len, from.ToString(true));
     }
 
     for (; (packet = peer->Receive()) != 0; peer->DeallocatePacket(packet))
@@ -499,9 +507,11 @@ extern "C" int slikenet_receive(void *buf, int maxlen, void *out_addr, int addr_
                 break;
             case ID_CONNECTION_REQUEST_ACCEPTED:
                 con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Connected to %s\033[0m\n", packet->systemAddress.ToString(true));
+                con_log_only("SLikeNet connected to %s", packet->systemAddress.ToString(true));
                 break;
             case ID_NEW_INCOMING_CONNECTION:
                 con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Incoming connection from %s\033[0m\n", packet->systemAddress.ToString(true));
+                con_log_only("SLikeNet incoming connection from %s", packet->systemAddress.ToString(true));
                 break;
             case ID_CONNECTION_ATTEMPT_FAILED:
             case ID_NO_FREE_INCOMING_CONNECTIONS:
@@ -513,6 +523,7 @@ extern "C" int slikenet_receive(void *buf, int maxlen, void *out_addr, int addr_
                     p->fail_id = packet->data[0];
                 }
                 con_printf(SLIKENET_CON_DEALLOC, "\033[32mSLikeNet Connection to %s \033[31mFAILED\033[32m (id %d)\033[0m\n", packet->systemAddress.ToString(true), (int)packet->data[0]);
+                con_log_only("SLikeNet connection to %s FAILED (id %d)", packet->systemAddress.ToString(true), (int)packet->data[0]);
                 break;
             case ID_DISCONNECTION_NOTIFICATION:
             case ID_CONNECTION_LOST:
@@ -520,6 +531,7 @@ extern "C" int slikenet_receive(void *buf, int maxlen, void *out_addr, int addr_
                 if (p)
                     p->used = p->ready = false;
                 con_printf(SLIKENET_CON_DEALLOC, "\033[32mSLikeNet Connection to %s \033[31mLOST\033[0m\n", packet->systemAddress.ToString(true));
+                con_log_only("SLikeNet connection to %s LOST", packet->systemAddress.ToString(true));
                 break;
             default:
                 break;

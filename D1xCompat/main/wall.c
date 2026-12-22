@@ -456,7 +456,15 @@ void wall_open_door(segment *seg, int side)
 		vms_vector cp;
 		compute_center_point_on_side(&cp, seg, side );
 		if (WallAnims[w->clip_num].open_sound > -1 )
+		{	// a door sound follows the ship's turns in the sound-test build (digiobj.c)
+			extern int Digi_follow_door;
+			Digi_follow_door = 1;
+			extern float digi_mixer_next_gain;
+			digi_mixer_next_gain = 0.750f * powf( 10.0f, -7.3f / 20.0f * f2fl( vm_vec_dist( &Viewer->pos, &cp ) ) / 320.0f );	// doors 2.5 dB down, evenly more with distance (7.3 dB more at 16 cubes)
 			digi_link_sound_to_pos( WallAnims[w->clip_num].open_sound, seg-Segments, side, &cp, 0, F1_0 );
+			Digi_follow_door = 0;
+			digi_mixer_next_gain = 1.0f;
+		}
 
 	}
 }
@@ -711,7 +719,15 @@ void do_door_close(int door_num)
 					vms_vector cp;
 					compute_center_point_on_side(&cp, seg, side );
 					if (WallAnims[w->clip_num].close_sound  > -1 )
+					{
+						extern int Digi_follow_door;
+						Digi_follow_door = 1;
+						extern float digi_mixer_next_gain;
+						digi_mixer_next_gain = 0.750f * powf( 10.0f, -7.3f / 20.0f * f2fl( vm_vec_dist( &Viewer->pos, &cp ) ) / 320.0f );	// doors 2.5 dB down, evenly more with distance (7.3 dB more at 16 cubes)
 						digi_link_sound_to_pos( WallAnims[Walls[seg->sides[side].wall_num].clip_num].close_sound, seg-Segments, side, &cp, 0, F1_0 );
+						Digi_follow_door = 0;
+						digi_mixer_next_gain = 1.0f;
+					}
 				}
 	
 		d->time += FrameTime;

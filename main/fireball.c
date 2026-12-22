@@ -298,7 +298,12 @@ object *explode_badass_weapon(object *obj)
 
 	Assert(wi->damage_radius);
 
-	digi_link_sound_to_object(SOUND_BADASS_EXPLOSION, obj-Objects, 0, F1_0);
+	{	// which weapon's blast this is, so the sound-test build knows whether the sound follows the ship's turns (digiobj.c)
+		extern int Digi_follow_weapon;
+		Digi_follow_weapon = obj->id;
+		digi_link_sound_to_object(SOUND_BADASS_EXPLOSION, obj-Objects, 0, F1_0);
+		Digi_follow_weapon = -1;
+	}
 
 	return object_create_badass_explosion( obj, obj->segnum, &obj->pos, 
 	                                      wi->impact_size,

@@ -22,6 +22,56 @@
 #include "digi.h"
 #include "digi_mixer.h"
 #include "digi_mixer_music.h"
+#include <math.h>
+
+// Left/right split of a sound. The usual one (255-pan, pan) is a pan law of -6 dB: a hard side gets full volume in the near ear,
+// the center half in each ear.
+// With digi_mixer_equal_power set (the name is kept from an earlier try) the center level per ear is set with -panlaw N
+// (default 3): N dB under full, so 3 keeps the whole sound equally loud as it swings from front to side, 0 gives the center the full level in both ears, 6 is the usual law above.
+// The near ear is never above full, and the far ear fades out toward a hard side.
+extern int get_int_arg(char *arg_name, int default_value); // misc/args.c
+int digi_mixer_equal_power = 0;
+int digi_mixer_stock = 0;	// a demo is playing: normal Descent levels
+static float mixer_all_gain(void)	// -allboost N: every effect N dB up, up to the mixer's top
+{
+	static float g = -1.0f;
+	if (g < 0.0f) {
+		int n = get_int_arg("-allboost", 1);
+		g = powf(10.0f, (float)(n < 0 ? 0 : n > 6 ? 6 : n) / 20.0f);
+	}
+	return digi_mixer_stock ? 1.0f : g;
+}
+
+// one sound louder or softer: the caller sets the gain around the call that starts it, and the channel keeps it
+float digi_mixer_next_gain = 1.0f;
+static float channel_gain[64];
+
+static void mixer_set_panning(int channel, int mix_pan)
+{
+	if (digi_mixer_equal_power) {
+		static float c = -1.0f;
+		float p = (float)mix_pan / 255.0f, l, r;
+		if (c < 0.0f) {
+			int n = get_int_arg("-panlaw", 3);
+			c = powf(10.0f, -(float)(n < 0 ? 0 : n > 24 ? 24 : n) / 20.0f);
+		}
+		l = c * 2.0f * (1.0f - p);
+		r = c * 2.0f * p;
+		if (l > 1.0f) l = 1.0f;
+		if (r > 1.0f) r = 1.0f;
+		{	// a sound off to one side keeps some level in the far ear: -farear N dB under full (default 8), or it sounds weak from the sides
+			static float floor = -1.0f;
+			if (floor < 0.0f) {
+				int n = get_int_arg("-farear", 6);
+				floor = powf(10.0f, -(float)(n < 3 ? 3 : n > 60 ? 60 : n) / 20.0f);
+			}
+			if (l < floor) l = floor;
+			if (r < floor) r = floor;
+		}
+		Mix_SetPanning(channel, (Uint8)(255.0f * l + 0.5f), (Uint8)(255.0f * r + 0.5f));
+	} else
+		Mix_SetPanning(channel, 255 - mix_pan, mix_pan);
+}
 #include "console.h"
 #include "config.h"
 #include "args.h"
@@ -152,7 +202,7 @@ void mixdigi_convert_sound(int i)
 // Volume 0-F1_0
 int digi_mixer_start_sound(short soundnum, fix volume, int pan, int looping, int loop_start, int loop_end, int soundobj)
 {
-	int mix_vol = fix2byte(fixmul(digi_volume, volume));
+	int mix_vol = fix2byte((fix)(fixmul(digi_volume, volume) * mixer_all_gain()));
 	int mix_pan = fix2byte(pan);
 	int mix_loop = looping * -1;
 	int channel;
@@ -169,11 +219,15 @@ int digi_mixer_start_sound(short soundnum, fix volume, int pan, int looping, int
 		return -1;
 
 	Mix_PlayChannel(channel, &(SoundChunks[soundnum]), mix_loop);
-	Mix_SetPanning(channel, 255-mix_pan, mix_pan);
+	mixer_set_panning(channel, mix_pan);
+	if (digi_mixer_stock)
+		digi_mixer_next_gain = 1.0f;
+	channel_gain[channel] = digi_mixer_next_gain;
 	if (volume > F1_0)
-		Mix_SetDistance(channel, 0);
+		mix_vol = fix2byte((fix)(F1_0 * digi_mixer_next_gain));
 	else
-		Mix_SetDistance(channel, 255-mix_vol);
+		mix_vol = fix2byte((fix)(fixmul(digi_volume, volume) * mixer_all_gain() * digi_mixer_next_gain));
+	Mix_SetDistance(channel, 255-mix_vol);
 	channels[channel] = 1;
 	Mix_ChannelFinished(digi_mixer_free_channel);
 
@@ -182,7 +236,7 @@ int digi_mixer_start_sound(short soundnum, fix volume, int pan, int looping, int
 
 void digi_mixer_set_channel_volume(int channel, int volume)
 {
-	int mix_vol = fix2byte(volume);
+	int mix_vol = fix2byte((fix)(volume * mixer_all_gain() * channel_gain[channel]));
 	if (!digi_initialised) return;
 	Mix_SetDistance(channel, 255-mix_vol);
 }
@@ -190,7 +244,7 @@ void digi_mixer_set_channel_volume(int channel, int volume)
 void digi_mixer_set_channel_pan(int channel, int pan)
 {
 	int mix_pan = fix2byte(pan);
-	Mix_SetPanning(channel, 255-mix_pan, mix_pan);
+	mixer_set_panning(channel, mix_pan);
 }
 
 void digi_mixer_stop_sound(int channel)
@@ -216,6 +270,8 @@ void digi_mixer_set_digi_volume( int dvolume )
 
 int digi_mixer_is_sound_playing(int soundno) { return 0; }
 int digi_mixer_is_channel_playing(int channel) { return 0; }
+// Real answer for the moving one-shot sounds (the function above is a stub); channels[] is set at start and cleared when SDL_mixer reports the channel finished
+int digi_mixer_channel_busy(int channel) { return (channel >= 0 && channel < MAX_SOUND_SLOTS) ? channels[channel] : 0; }
 
 void digi_mixer_reset() {}
 

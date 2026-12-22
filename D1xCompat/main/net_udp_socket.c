@@ -29,7 +29,7 @@ static unsigned int UDP_num_recvfrom = 0, UDP_len_recvfrom = 0;
 static unsigned int UDP_pdata_tx_updates = 0, UDP_pdata_rx_updates = 0;
 
 /* Seconds between traffic summary lines. */
-#define TRAFFIC_STAT_INTERVAL 5
+#define TRAFFIC_STAT_INTERVAL 19
 /* The per packet [TX] / [RX] lines only sample one packet per interval, so
  * -debug doesn't cost a console write for every packet. The counters above
  * still count every packet. */

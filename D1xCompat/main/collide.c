@@ -21,6 +21,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include <stdlib.h>
 #include <stdio.h>
 
+#include "config.h"
 #include "rle.h"
 #include "inferno.h"
 #include "game.h"
@@ -446,7 +447,19 @@ int check_effect_blowup(segment *seg,int side,vms_vector *pnt)
 #endif
 
 					if ((sound_num = Vclip[vc].sound_num) != -1)
-			  			digi_link_sound_to_pos( sound_num, seg-Segments, 0, pnt,  0, F1_0 );
+						{	// a sign or monitor breaking follows the turns
+							extern int Digi_follow_pan;
+							Digi_follow_pan = 1;
+							{	// 4 dB down within 3 cubes, 2 dB from 10
+							extern float digi_mixer_next_gain;
+							float cubes = f2fl( vm_vec_dist( &Viewer->pos, pnt ) ) / 20.0f;
+							float part = cubes < 3.0f ? 1.0f : cubes > 10.0f ? 0.0f : ( 10.0f - cubes ) / 7.0f;
+							digi_mixer_next_gain = powf( 10.0f, ( -2.0f - 2.0f * part ) / 20.0f );
+							digi_link_sound_to_pos( sound_num, seg-Segments, 0, pnt,  0, F1_0 );
+							digi_mixer_next_gain = 1.0f;
+						}
+							Digi_follow_pan = 0;
+						}
 
 					if ((sound_num=Effects[ec].sound_num)!=-1)		//kill sound
 						digi_kill_sound_linked_to_segment(seg-Segments,side,sound_num);
@@ -539,9 +552,20 @@ void collide_weapon_and_wall( object * weapon, fix hitspeed, short hitseg, short
 
 		//if it's not the player's weapon, or it is the player's and there
 		//is no wall, and no blowing up monitor, then play sound
-		if ((weapon->ctype.laser_info.parent_type != OBJ_PLAYER) ||	((seg->sides[hitwall].wall_num == -1 || wall_type==WHP_NOT_SPECIAL) && !blew_up))
-			if ((Weapon_info[weapon->id].wall_hit_sound > -1 ) && (!(weapon->flags & OF_SILENT)))
+		if ((weapon->ctype.laser_info.parent_type != OBJ_PLAYER) ||	((seg->sides[hitwall].wall_num == -1 || wall_type==WHP_NOT_SPECIAL) && !blew_up)) {
+			// a ship's laser bolts (ids 0 to 3) all sound on the wall, the silent second one too
+			int laser_hit = GameCfg.HDSounds && (weapon->id < 4 || weapon->id == PLASMA_ID) && weapon->ctype.laser_info.parent_type == OBJ_PLAYER && !(weapon->flags & OF_OUTER_BOLT)
+				&& !(weapon->id == PLASMA_ID && (weapon->flags & OF_SILENT));	// plasma: one bolt a shot
+			if ((Weapon_info[weapon->id].wall_hit_sound > -1 ) && (!(weapon->flags & OF_SILENT) || laser_hit))
+			{	// which weapon hit the wall, so the sound-test build knows whether the sound follows the ship's turns (digiobj.c)
+				extern int Digi_follow_weapon, Digi_laser_hit;
+				Digi_follow_weapon = weapon->id;
+				Digi_laser_hit = laser_hit;
 				digi_link_sound_to_pos( Weapon_info[weapon->id].wall_hit_sound,weapon->segnum, 0, &weapon->pos, 0, volume );
+				Digi_follow_weapon = -1;
+				Digi_laser_hit = 0;
+			}
+		}
 
 		if ( Weapon_info[weapon->id].wall_hit_vclip > -1 )	{
 			if ( Weapon_info[weapon->id].damage_radius )
@@ -1006,7 +1030,12 @@ void collide_robot_and_weapon( object * robot, object * weapon, vms_vector *coll
 			obj_attach(robot,expl_obj);
 
 		if ( Robot_info[robot->id].exp1_sound_num > -1 )
-			digi_link_sound_to_pos( Robot_info[robot->id].exp1_sound_num, robot->segnum, 0, collision_point, 0, F1_0 );
+			{
+				extern int Digi_follow_pan;
+				Digi_follow_pan = 1;
+				digi_link_sound_to_pos( Robot_info[robot->id].exp1_sound_num, robot->segnum, 0, collision_point, 0, F1_0 );
+				Digi_follow_pan = 0;
+			}
 
 		if (!(weapon->flags & OF_HARMLESS)) {
 			fix	damage = weapon->shields;
@@ -1524,7 +1553,17 @@ void collide_player_and_weapon( object * player, object * weapon, vms_vector *co
 		{
 			if (!(Players[Player_num].flags & PLAYER_FLAGS_INVULNERABLE))
 			{
-				digi_link_sound_to_pos( SOUND_PLAYER_GOT_HIT, player->segnum, 0, &hull_pt, 0, F1_0 );
+				{
+					extern int Digi_follow_pan;
+					Digi_follow_pan = 2;	// 2: rides with the ship
+					{
+						extern float digi_mixer_next_gain;
+						digi_mixer_next_gain = 0.668f;	// your ship's damage hit 3.5 dB down
+						digi_link_sound_to_pos( SOUND_PLAYER_GOT_HIT, player->segnum, 0, &hull_pt, 0, F1_0 );
+						digi_mixer_next_gain = 1.0f;
+					}
+					Digi_follow_pan = 0;
+				}
 				#ifdef NETWORK
 				if (Game_mode & GM_MULTI)
 					multi_send_play_sound(SOUND_PLAYER_GOT_HIT, F1_0);
@@ -1709,7 +1748,12 @@ void collide_robot_and_materialization_center(object *objp)
 	segment *segp=&Segments[objp->segnum];
 
 	vm_vec_zero(&exit_dir);
-	digi_link_sound_to_pos(SOUND_ROBOT_HIT, objp->segnum, 0, &objp->pos, 0, F1_0);
+	{
+		extern int Digi_follow_pan;
+		Digi_follow_pan = 1;
+		digi_link_sound_to_pos(SOUND_ROBOT_HIT, objp->segnum, 0, &objp->pos, 0, F1_0);
+		Digi_follow_pan = 0;
+	}
 
 	if ( Robot_info[objp->id].exp1_vclip_num > -1 )
 		object_create_explosion( objp->segnum, &objp->pos, (objp->size/2*3)/4, Robot_info[objp->id].exp1_vclip_num );
@@ -1849,7 +1893,12 @@ void collide_weapon_and_weapon( object * weapon1, object * weapon2, vms_vector *
 void collide_weapon_and_debris( object * weapon, object * debris, vms_vector *collision_point ) {
 
 	if ( (weapon->ctype.laser_info.parent_type==OBJ_PLAYER) && !(debris->flags & OF_EXPLODING) )	{
-		digi_link_sound_to_pos( SOUND_ROBOT_HIT, weapon->segnum , 0, collision_point, 0, F1_0 );
+		{
+			extern int Digi_follow_pan;
+			Digi_follow_pan = 1;
+			digi_link_sound_to_pos( SOUND_ROBOT_HIT, weapon->segnum , 0, collision_point, 0, F1_0 );
+			Digi_follow_pan = 0;
+		}
 
 		explode_object(debris,0);
 		if ( Weapon_info[weapon->id].damage_radius )

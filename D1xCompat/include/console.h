@@ -47,6 +47,7 @@ typedef struct console_buffer
 
 void con_init(void);
 void con_printf(int level, const char *fmt, ...);
+void con_log_only(const char *fmt, ...); // gamelog.txt only, not shown on the console
 void con_showup(void);
 void con_switch_log(const char* filename);
 void con_flush_log(void);
