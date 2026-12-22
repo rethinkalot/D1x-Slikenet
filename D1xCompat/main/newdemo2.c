@@ -156,6 +156,7 @@ static int nd2_observer_free_camera;
 static int nd2_observer_target_player = OBSERVER_PLAYER_ID;
 static int nd2_last_watched = -1;	/* last player followed, so the camera key leaves the free camera on the same one */
 static object nd2_observer_camera;
+static void nd2_obs_keys_tap(int mod, int stepping);
 static object *nd2_authoritative_console;
 static object *nd2_authoritative_viewer;
 
@@ -1035,6 +1036,8 @@ static int nd2_read_metadata(unsigned metadata_size)
 }
 
 static int nd2_interp_valid; /* playback smoothing state, see nd2_interp_* below: a keyframe load is a jump */
+// the recorded game clock at the tick on screen: a snapshot sets it, every tick after it adds its own recorded time
+static fix64 nd2_clock;
 static int nd2_load_keyframe(size_t index)
 {
 	nd2_interp_valid = 0;
@@ -1052,6 +1055,7 @@ static int nd2_load_keyframe(size_t index)
 			nd2_play_offset = p + len;
 			if (!nd2_verify_keyframe_hash(&nd2_play_offset))
 				return 0;
+			nd2_clock = GameTime64;
 			nd2_apply_player_time_offsets();
 			return 1;
 		}
@@ -1565,6 +1569,8 @@ static int nd2_step_one(int *at_end)
 		*at_end = 1;
 		return 0;
 	} else {
+		nd2_clock += nd2_pb_dt;
+		GameTime64 = nd2_clock;
 		nd2_apply_player_time_offsets();
 		nd2_interp_advance(0);
 	}
@@ -1648,6 +1654,8 @@ void newdemo2_playback_one_frame(void)
 			int mod = kconfig_observer_held(OBSERVER_CONTROL_DEMO_MODIFIER, fly);
 			static fix64 nd2_step_next;            /* when a held frame-step key may step again */
 			static int nd2_step_held;
+
+			nd2_obs_keys_tap(kconfig_observer_held(OBSERVER_CONTROL_DEMO_MODIFIER, 0), ff || rw);
 
 			if (!rw)
 				nd2_rw_acc = 0;
@@ -1751,8 +1759,12 @@ void newdemo2_playback_one_frame(void)
 			if (nd2_pb_dt <= 0) { nd2_pb_acc = 0; break; } // no recorded time: one tick per frame, as before
 			if (++steps >= 16) { nd2_pb_acc = 0; break; } // far behind: catch up in small steps, never owe more
 		}
-		if (nd2_pb_dt > 0 && advance)
-			nd2_interp_blend((fix)(((fix64)nd2_pb_acc * F1_0) / nd2_pb_dt));
+			// the clock follows the recording, not the wall: it used to run on real time and jump at each snapshot,
+			// which fast forward showed as surges
+			if (nd2_pb_dt > 0)
+				GameTime64 = nd2_clock + (nd2_pb_acc < nd2_pb_dt ? nd2_pb_acc : nd2_pb_dt);
+			if (nd2_pb_dt > 0 && advance)
+				nd2_interp_blend((fix)(((fix64)nd2_pb_acc * F1_0) / nd2_pb_dt));
 		nd2_capture_authoritative_camera();
 		nd2_apply_observer_mode();
 	}
@@ -1849,6 +1861,17 @@ void newdemo2_move_observer_camera(object *camera)
 	nd2_capture_observer_camera(camera);
 }
 
+// switching who or how you watch drops held input, cruise and momentum, or the free camera flies off on its own
+static void nd2_observer_input_reset(void)
+{
+	game_flush_inputs();
+	reset_cruise();
+	vm_vec_zero(&nd2_observer_camera.mtype.phys_info.velocity);
+	vm_vec_zero(&nd2_observer_camera.mtype.phys_info.rotvel);
+	vm_vec_zero(&nd2_observer_camera.mtype.phys_info.rotthrust);
+	vm_vec_zero(&nd2_observer_camera.mtype.phys_info.thrust);
+}
+
 int newdemo2_handle_observer_key(int key)
 {
 	int pnum;
@@ -1862,6 +1885,8 @@ int newdemo2_handle_observer_key(int key)
 		if (!nd2_observer_playback_active || key == KEY_CTRLED + KEY_8)
 			return nd2_observer_playback_active;
 	}
+	if (key == KEY_CTRLED + KEY_8 || key == KEY_CTRLED + KEY_9 || key == KEY_CTRLED + KEY_0 || (key >= KEY_CTRLED + KEY_1 && key <= KEY_CTRLED + KEY_7))
+		nd2_observer_input_reset();
 	switch (key) {
 		case KEY_CTRLED + KEY_8:
 			newdemo2_begin_observer_playback();
@@ -1949,6 +1974,28 @@ object *newdemo2_first_person_ship(void)
 	return nd2_observer_target_object();
 }
 
+static int nd2_obs_keys = 1;	// free flight: shared keys work the demo (1) or follow your flight binds (0)
+int newdemo2_obs_keys(void) { return nd2_obs_keys; }
+
+// a tap of the Modifier (down and up within 0.4 s, no fast forward or rewind with it) flips that
+static void nd2_obs_keys_tap(int mod, int stepping)
+{
+	static int was_down, used;
+	static fix64 down_at;
+	if (mod && !was_down) {
+		down_at = timer_query();
+		used = 0;
+	}
+	if (mod && stepping)
+		used = 1;
+	if (!mod && was_down && !used && timer_query() - down_at < (F1_0 * 4) / 10) {
+		nd2_obs_keys = !nd2_obs_keys;
+		game_flush_inputs();
+		HUD_init_message_literal(HM_MULTI, nd2_obs_keys ? "Free flight: observer keys." : "Free flight: your binds.");
+	}
+	was_down = mod;
+}
+
 int newdemo2_observer_flying(void) { return nd2_observer_playback_active && nd2_observer_free_camera && !keyd_pressed[KEY_LCTRL] && !keyd_pressed[KEY_RCTRL]; } /* Ctrl held: the demo keys (arrows, Space) win over flight, always */
 
 /* Step to the next/previous player that has a ship, keeping first/third person; never the free camera. */
@@ -1957,6 +2004,39 @@ static void nd2_cycle_player(int dir)
 	int i, p = nd2_observer_target_player;
 	if (p < 0 || p >= MAX_PLAYERS || p == OBSERVER_PLAYER_ID)
 		p = (nd2_last_watched >= 0 && nd2_last_watched < MAX_PLAYERS) ? nd2_last_watched : (dir > 0 ? MAX_PLAYERS - 1 : 0);
+	if (nd2_observer_playback_active && nd2_observer_free_camera) {
+		/* free flight stays free: jump to just behind and above the next / previous ship, facing as it does */
+		for (i = 0; i < MAX_PLAYERS; i++) {
+			object *ship;
+			fvi_query fq;
+			fvi_info hit;
+			vms_vector from, to;
+			p = (p + dir + MAX_PLAYERS) % MAX_PLAYERS;
+			if (p == OBSERVER_PLAYER_ID || !(ship = nd2_player_object(p)))
+				continue;
+			from = ship->pos;
+			to = from;
+			vm_vec_scale_add2(&to, &ship->orient.fvec, -F1_0 * 25);
+			vm_vec_scale_add2(&to, &ship->orient.uvec, F1_0 * 4);
+			memset(&fq, 0, sizeof(fq));
+			fq.p0 = &from;
+			fq.p1 = &to;
+			fq.startseg = ship->segnum;
+			fq.rad = F1_0;
+			fq.thisobjnum = (int)(ship - Objects);
+			fq.flags = FQ_TRANSWALL;
+			switch (find_vector_intersection(&fq, &hit)) {	/* stop at the first wall, inside the mine */
+				case HIT_WALL: nd2_observer_camera.pos = hit.hit_pnt; nd2_observer_camera.segnum = hit.hit_seg; break;
+				case HIT_NONE: nd2_observer_camera.pos = to; nd2_observer_camera.segnum = hit.hit_seg; break;
+				default: nd2_observer_camera.pos = from; nd2_observer_camera.segnum = ship->segnum; break;
+			}
+			nd2_observer_camera.orient = ship->orient;
+			vm_vec_zero(&nd2_observer_camera.mtype.phys_info.velocity);
+			nd2_last_watched = p;
+			return;
+		}
+		return;
+	}
 	for (i = 0; i < MAX_PLAYERS; i++) {
 		p = (p + dir + MAX_PLAYERS) % MAX_PLAYERS;
 		if (p != OBSERVER_PLAYER_ID && nd2_player_object(p)) {
@@ -1983,6 +2063,7 @@ int newdemo2_handle_observer_action(int action)
 			return 0;
 		newdemo2_begin_observer_playback();          /* free camera first, then follow a player below */
 	}
+	nd2_observer_input_reset();
 	if (action == OBSERVER_CONTROL_TOGGLE_MODE) {
 		if (!nd2_observer_free_camera) {
 			if (!Obs_at_distance) {
@@ -1998,8 +2079,10 @@ int newdemo2_handle_observer_action(int action)
 			/* free camera -> first person on the player watched before: the camera key never changes the player */
 			if (nd2_last_watched >= 0 && nd2_last_watched < MAX_PLAYERS && nd2_player_object(nd2_last_watched))
 				nd2_set_observer_target(nd2_last_watched);
-			else
+			else {
+				nd2_observer_free_camera = 0; /* leaving free flight by the camera key */
 				nd2_cycle_player(1);
+			}
 			HUD_init_message_literal(HM_MULTI, "Observing first person.");
 		}
 		game_flush_inputs();

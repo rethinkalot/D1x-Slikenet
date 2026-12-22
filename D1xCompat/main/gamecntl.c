@@ -154,6 +154,8 @@ fix64 newdemo_single_frame_time;
 
 // A demo observer bind for this key press. In free flight a key that is also a flight control flies; only changing players
 // (and, with Ctrl held, the demo keys: see newdemo2_observer_flying) still work on such a key.
+extern int newdemo2_obs_keys(void); // newdemo2.c
+
 static int demo_observer_action(d_event *event)
 {
     int action = kconfig_observer_action(event);
@@ -919,12 +921,14 @@ static int handle_observer_control_event(d_event *event)
             init_cockpit();
         }
         game_flush_inputs();
+        reset_cruise();
         return 1;
     }
 
     // Previous / Next player: always, also from free flight (it then picks a player to follow)
     cycle_observed_player(action == OBSERVER_CONTROL_PREVIOUS_PLAYER ? -1 : 1, 0);
     game_flush_inputs();
+    reset_cruise();
     return 1;
 }
 
@@ -981,14 +985,20 @@ int HandleGameKey(int key)
         case KEY_CTRLED + KEY_7:
             if (Newdemo_state == ND_STATE_PLAYBACK && is_observer())
                 return newdemo2_handle_observer_key(key);
-            if (is_observer())
+            if (is_observer()) {
                 set_obs(key - KEY_CTRLED - KEY_1);
+                game_flush_inputs();
+                reset_cruise();
+            }
             break;
         case KEY_CTRLED + KEY_8:
             if (Newdemo_state == ND_STATE_PLAYBACK && is_observer())
                 return newdemo2_handle_observer_key(key);
-            if (is_observer())
+            if (is_observer()) {
                 reset_obs();
+                game_flush_inputs();
+                reset_cruise();
+            }
             break;
         case KEY_CTRLED + KEY_9:
             if (Newdemo_state == ND_STATE_PLAYBACK && is_observer())
@@ -1756,6 +1766,11 @@ int ReadControls(d_event *event)
         }
         else if (Newdemo_state == ND_STATE_PLAYBACK )
         {
+            // free flight: Down pauses, as in the classic demo controls (Up stays a flight bind)
+            if (newdemo2_observer_flying() && newdemo2_obs_keys() && key == KEY_DOWN && demo_observer_action(event) == OBSERVER_CONTROL_NONE) {
+                Newdemo_vcr_state = ND_STATE_PAUSED;
+                return 1;
+            }
             if (newdemo2_handle_observer_key(key))
                 return 1;
             if (newdemo2_handle_observer_action(demo_observer_action(event)))

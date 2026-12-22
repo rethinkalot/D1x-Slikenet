@@ -1207,6 +1207,7 @@ void kc_change_invert( kc_menu *menu, kc_item * item )
 }
 
 #include "screens.h"
+#include "newdemo.h"
 
 int undercalibrate_scale(int raw_undercalibrate) {
     return raw_undercalibrate + 1; 
@@ -1277,6 +1278,20 @@ static int is_flight_name(const char *t)
 static int key_code_is_flight(int raw)
 {
     int i;
+
+    // demo playback with the observer keys on (tap the Modifier to flip): Down, Left, Right, Space and any observer bind
+    // are the demo's and never fly or look in free flight
+    {
+        extern int newdemo2_obs_keys(void);
+        if (Newdemo_state == ND_STATE_PLAYBACK && newdemo2_obs_keys())
+        {
+            if (raw == KEY_DOWN || raw == KEY_LEFT || raw == KEY_RIGHT || raw == KEY_SPACEBAR)
+                return 0;
+            for (i = 0; i < (OBSERVER_CONTROL_DEMO_MODIFIER - 1) * NUM_OBSERVER_BINDINGS_PER_ACTION; i++)
+                if (PlayerCfg.ObserverControlSettings[0][i] == raw)
+                    return 0;
+        }
+    }
 
     for (i = 0; i < NUM_KEY_CONTROLS; i++)
         if (kc_keyboard[i].type == BT_KEY && kc_keyboard[i].value != 255 && kc_keyboard[i].value == raw && is_flight_name(kc_keyboard[i].text))
