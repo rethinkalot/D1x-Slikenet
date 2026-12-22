@@ -4467,6 +4467,13 @@ void draw_hud()
         // Show observer interface.
         observer_show_kill_list();
 
+        {	// the player outline's state, top centre under the clock
+            extern int observer_xray_on(void);
+            gr_set_curfont( GAME_FONT );
+            gr_set_fontcolor( BM_XRGB(0,31,0), -1 );
+            gr_string( 0x8000, FSPACY(17), observer_xray_on() ? "X-Ray: F4 [On]" : "X-Ray: [F4] Off" );
+        }
+
         // Show game messages
         HUD_render_message_frame();
 

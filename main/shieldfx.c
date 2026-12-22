@@ -854,6 +854,8 @@ static int Observer_xray;
 extern int ogl_xray_style; /* arch/ogl: 0 the solid ship, 1 a glowing line round it */
 extern int ogl_xray_skin;  /* arch/ogl: the colour skin of the ship the outline pass is drawing */
 
+int observer_xray_on(void) { return Observer_xray; }
+
 void observer_xray_toggle(void)
 {
 	if (!(Newdemo_state == ND_STATE_PLAYBACK || is_observer()))
