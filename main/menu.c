@@ -2807,7 +2807,7 @@ void do_sound_menu()
 	m[nitems].type = NM_TYPE_SLIDER; m[nitems].text = "music volume"; m[nitems].value = GameCfg.MusicVolume; m[nitems].min_value = 0; m[nitems++].max_value = 8;
 
 	opt_sm_hdsounds = nitems;
-	m[nitems].type = NM_TYPE_CHECK; m[nitems].text = "D2 Sound Occlusion"; m[nitems++].value = GameCfg.HDSounds;
+	m[nitems].type = NM_TYPE_CHECK; m[nitems].text = "Directional 3D Sound"; m[nitems++].value = GameCfg.HDSounds;
 
 	opt_sm_revstereo = nitems;
 	m[nitems].type = NM_TYPE_CHECK; m[nitems].text = TXT_REVERSE_STEREO; m[nitems++].value = GameCfg.ReverseStereo;

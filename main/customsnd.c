@@ -299,6 +299,6 @@ void hd_sounds_init(void)
 		}
 	n = hd_count;
 	if (n)
-		con_printf(CON_NORMAL, "Sound replacements: %d found, D2 Sound Occlusion %s\n", n, GameCfg.HDSounds ? "on" : "off (Sound menu)");
+		con_printf(CON_NORMAL, "Sound replacements: %d found, Directional 3D Sound %s\n", n, GameCfg.HDSounds ? "on" : "off (Sound menu)");
 	hd_sounds_set(GameCfg.HDSounds);
 }
