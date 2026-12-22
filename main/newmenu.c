@@ -696,6 +696,8 @@ void newmenu_set_rval(newmenu *menu, int rval)
 	*menu->rval = rval;
 }
 
+static fix64 newmenu_wrap_time;	// when Up last looped to the bottom: a held key waits there a moment
+
 void newmenu_scroll(newmenu *menu, int amount)
 {
 	int i = 0, first = 0, last = 0;
@@ -741,6 +743,7 @@ void newmenu_scroll(newmenu *menu, int amount)
 	if (menu->citem == first && amount == -1) // if citem == first item and we want to go up one step, go to last item
 	{
 		newmenu_scroll(menu, menu->nitems);
+		newmenu_wrap_time = timer_query();
 		return;
 	}
 
@@ -1148,6 +1151,8 @@ int newmenu_key_command(window *wind, d_event *event, newmenu *menu)
 		case KEY_UP:
 		case KEY_PAGEUP:
 		case KEY_PAD8:
+			if (timer_query() - newmenu_wrap_time < F1_0 * 2 / 5)	// pause at the bottom, then scroll on
+				break;
 			if (k == KEY_PAGEUP)
 				newmenu_scroll(menu, -10);
 			else
@@ -2012,6 +2017,12 @@ void update_scroll_position(listbox *lb)
 	if (lb->first_item < 0 ) lb->first_item = 0;
 }
 
+void listbox_set_citem(listbox *lb, int item)
+{
+	lb->citem = item;
+	update_scroll_position(lb);
+}
+
 int listbox_mouse(window *wind, d_event *event, listbox *lb, int button)
 {
 	int i, mx, my, mz, x1, x2, y1, y2;
@@ -2137,12 +2148,22 @@ int listbox_key_command(window *wind, d_event *event, listbox *lb)
 		case KEY_UP:
 		case KEY_PAD8:
 			ascii_buffer[0] = 0;
-			lb->citem--;
+			// loops like the menus: from the top to the bottom, where a held key waits a moment
+			if (timer_query() - newmenu_wrap_time < F1_0 * 2 / 5)
+				break;
+			if (lb->citem <= 0) {
+				lb->citem = lb->nitems-1;
+				newmenu_wrap_time = timer_query();
+			} else
+				lb->citem--;
 			break;
 		case KEY_DOWN:
 		case KEY_PAD2:
 			ascii_buffer[0] = 0;
-			lb->citem++;
+			if (lb->citem >= lb->nitems-1)
+				lb->citem = 0;
+			else
+				lb->citem++;
 			break;
 		case KEY_PAGEDOWN:
 		case KEY_PAD3:

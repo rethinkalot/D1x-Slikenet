@@ -617,6 +617,11 @@ static void moving_sounds_update( void )
 	{
 		extern int digi_mixer_equal_power, digi_mixer_stock;
 		digi_mixer_stock = digi_stock_sound();
+		{
+			extern int digi_mixer_demo_scan;
+			if ( Newdemo_state != ND_STATE_PLAYBACK )
+				digi_mixer_demo_scan = 0;
+		}
 		digi_mixer_equal_power = !digi_mixer_stock;
 	}
 	if ( !Viewer || !digi_seg_ok( Viewer->segnum ) )

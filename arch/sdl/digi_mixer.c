@@ -31,6 +31,7 @@
 // The near ear is never above full, and the far ear fades out toward a hard side.
 extern int get_int_arg(char *arg_name, int default_value); // misc/args.c
 int digi_mixer_equal_power = 0;
+int digi_mixer_demo_scan = 0;	// 1: a demo is fast forwarding, sounds at half; 2: rewinding, at a fifth (its replayed sounds pile up)
 int digi_mixer_stock = 0;	// a demo is playing: normal Descent levels
 static float mixer_all_gain(void)	// -allboost N: every effect N dB up, up to the mixer's top
 {
@@ -221,7 +222,7 @@ int digi_mixer_start_sound(short soundnum, fix volume, int pan, int looping, int
 	Mix_PlayChannel(channel, &(SoundChunks[soundnum]), mix_loop);
 	mixer_set_panning(channel, mix_pan);
 	if (digi_mixer_stock)
-		digi_mixer_next_gain = 1.0f;
+		digi_mixer_next_gain = digi_mixer_demo_scan == 2 ? 0.2f : digi_mixer_demo_scan ? 0.5f : 1.0f;
 	channel_gain[channel] = digi_mixer_next_gain;
 	if (volume > F1_0)
 		mix_vol = fix2byte((fix)(F1_0 * digi_mixer_next_gain));

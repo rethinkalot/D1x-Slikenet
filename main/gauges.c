@@ -4406,8 +4406,12 @@ void observer_show_bomb_highlights()
 #define VEL_HIST 200
 void hud_show_vel()
 {
-    if (is_observer()) return;
-    if (get_pnum_for_hud() != 0) return;
+    // a demo watched in first or third person shows the watched ship's recorded speed
+    int watching = Newdemo_state == ND_STATE_PLAYBACK && is_observer() && is_observing_player();
+    if (!watching) {
+        if (is_observer()) return;
+        if (get_pnum_for_hud() != 0) return;
+    }
 
     char vel_str[40], *p;
     static float vels[VEL_HIST], veltot;
@@ -4417,6 +4421,8 @@ void hud_show_vel()
     if (Newdemo_state == ND_STATE_PLAYBACK && ConsoleObject) {
         vel = &ConsoleObject->mtype.phys_info.velocity;
     }
+    if (watching)
+        vel = &Objects[Players[Current_obs_player].objnum].mtype.phys_info.velocity;
     float velmag = f2fl(vm_vec_mag(vel));
     veltot += velmag - vels[velidx];
     vels[velidx] = velmag;
@@ -4476,6 +4482,10 @@ void draw_hud()
 
         // Show game messages
         HUD_render_message_frame();
+
+        // third person has no cockpit, so the block below does not draw the velocity readout there
+        if (PlayerCfg.ShowVelocityMeter && Newdemo_state == ND_STATE_PLAYBACK && !can_draw_observer_cockpit())
+            hud_show_vel();
 
         // Show bomb countdown timers
         observer_show_bomb_highlights();

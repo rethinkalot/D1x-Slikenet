@@ -645,6 +645,31 @@ void delete_player_saved_games(char * name)
 	}
 }
 
+// the demo list's order (Tab): by name, or newest first
+static int demo_sort_date;
+static char demo_title[128];
+
+static int demo_date_sort_func(const void *a, const void *b)
+{
+	char path[2][PATH_MAX];
+	PHYSFS_Stat st[2];
+	const char *const *n0 = a, *const *n1 = b;
+
+	snprintf(path[0], sizeof(path[0]), "%s%s", DEMO_DIR, *n0);
+	snprintf(path[1], sizeof(path[1]), "%s%s", DEMO_DIR, *n1);
+	if (!PHYSFS_stat(path[0], &st[0])) st[0].modtime = 0;
+	if (!PHYSFS_stat(path[1], &st[1])) st[1].modtime = 0;
+	if (st[0].modtime != st[1].modtime)
+		return st[0].modtime > st[1].modtime ? -1 : 1;
+	return d_stricmp(*n0, *n1);
+}
+
+static void demo_sort(char **list, int n)
+{
+	qsort(list, n, sizeof(char *), demo_sort_date ? demo_date_sort_func : (int (*)( const void *, const void * ))string_array_sort_func);
+	snprintf(demo_title, sizeof(demo_title), "%s\n<Tab> %s Sorting", TXT_SELECT_DEMO, demo_sort_date ? "Date" : "Name");
+}
+
 int demo_menu_keycommand( listbox *lb, d_event *event )
 {
 	char **items = listbox_get_items(lb);
@@ -652,6 +677,12 @@ int demo_menu_keycommand( listbox *lb, d_event *event )
 
 	switch (event_key_get(event))
 	{
+		case KEY_TAB:
+			demo_sort_date = !demo_sort_date;
+			demo_sort(items, listbox_get_nitems(lb));
+			listbox_set_citem(lb, 0);
+			return 1;
+
 		case KEY_CTRLED+KEY_D:
 			if (citem >= 0)
 			{
@@ -750,10 +781,9 @@ int select_demo(void)
 
 	for (NumItems = 0; list[NumItems] != NULL; NumItems++) {}
 
-	// Sort by name
-	qsort(list, NumItems, sizeof(char *), (int (*)( const void *, const void * ))string_array_sort_func);
+	demo_sort(list, NumItems);
 
-	newmenu_listbox1(TXT_SELECT_DEMO, NumItems, list, 1, 0, demo_menu_handler, NULL);
+	newmenu_listbox1(demo_title, NumItems, list, 1, 0, demo_menu_handler, NULL);
 
 	return 1;
 }

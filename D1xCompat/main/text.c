@@ -299,7 +299,7 @@ void load_text()
 				break;
 				  
 			  case 330:
-				  extra = "\n<Ctrl-C> converts format\nIntel <-> PowerPC";
+				  extra = "";
 				  str = d_malloc(strlen(Text_string[i]) + strlen(extra) + 1);
 				  if (!str)
 					  break;

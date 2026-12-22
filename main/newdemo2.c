@@ -1617,7 +1617,7 @@ static int nd2_seek_tick(unsigned long long target)
 }
 
 int Newdemo_skip_secs = 5;
-static int nd2_ff_mult = 1, nd2_ff_was_paused;
+static int nd2_ff_mult = 10, nd2_ff_was_paused;	/* mult in tenths */
 static fix nd2_rw_acc;                            /* rewind: recorded time owed to the next step back */                       /* fast forward: times the playback speed this frame */
 static int nd2_last_stable = ND_STATE_PLAYBACK;   // playing or paused, to go back to after a skip
 
@@ -1654,8 +1654,28 @@ void newdemo2_playback_one_frame(void)
 			int mod = kconfig_observer_held(OBSERVER_CONTROL_DEMO_MODIFIER, fly);
 			static fix64 nd2_step_next;            /* when a held frame-step key may step again */
 			static int nd2_step_held;
+			/* Shift + FF or RW held: normal speed for 5 s, then up to 8 times over the next 2 s. A tap steps one frame. */
+			static fix64 nd2_hold_from;
+			int shift = keyd_pressed[KEY_LSHIFT] || keyd_pressed[KEY_RSHIFT];
+			fix64 boost = 0;	/* 0 .. F1_0: how far up to super speed */
+			if (!(ff || rw) || !shift)
+				nd2_hold_from = 0;
+			else if (!nd2_hold_from)
+				nd2_hold_from = timer_query();
+			else if (timer_query() - nd2_hold_from > 5 * F1_0) {
+				boost = (timer_query() - nd2_hold_from - 5 * F1_0) / 2;
+				if (boost > F1_0)
+					boost = F1_0;
+			}
+			if (shift && (ff || rw))
+				mod = 1;
+			int slow = mod && !shift;	/* a bound Modifier other than Shift still means slow */
 
 			nd2_obs_keys_tap(kconfig_observer_held(OBSERVER_CONTROL_DEMO_MODIFIER, 0), ff || rw);
+			{
+				extern int digi_mixer_demo_scan; // arch/sdl/digi_mixer.c
+				digi_mixer_demo_scan = slow ? 0 : rw ? 2 : ff ? 1 : 0;	// slow keys keep full volume
+			}
 
 			if (!rw)
 				nd2_rw_acc = 0;
@@ -1697,7 +1717,7 @@ void newdemo2_playback_one_frame(void)
 				 * second. A seek replays up to a keyframe's worth of ticks, so one every frame at 180 fps could not keep up. */
 				unsigned long long owed;
 				advance = 0;
-				nd2_rw_acc += FrameTime * (mod ? 1 : 4);               /* recorded time owed to the picture */
+				nd2_rw_acc += slow ? FrameTime : FrameTime * 4 + (fix)(FrameTime * 4 * boost / F1_0);   /* recorded time owed to the picture: 4x, to 8x */
 				owed = nd2_pb_dt > 0 ? (unsigned long long)(nd2_rw_acc / nd2_pb_dt) : (unsigned long long)(nd2_rw_acc / (F1_0 / 60));
 				if (owed >= (nd2_pb_dt > 0 ? (unsigned long long)((F1_0 / 20) / nd2_pb_dt) : 3ULL) || owed >= 1 && !nd2_tick) {   /* a step about every 0.05 s, however many ticks that owes */
 					nd2_rw_acc -= (fix)(owed * (nd2_pb_dt > 0 ? nd2_pb_dt : F1_0 / 60));
@@ -1706,7 +1726,7 @@ void newdemo2_playback_one_frame(void)
 				nd2_pb_acc = 0;
 			} else {
 				/* fast forward: 6 times the speed (normal with the Modifier), also from a pause while held */
-				nd2_ff_mult = mod ? 1 : 6;
+				nd2_ff_mult = slow ? 10 : 45 + (int)(35 * boost / F1_0);	/* tenths: 4.5x, to 8x */
 				if (Newdemo_vcr_state == ND_STATE_PAUSED) {
 					nd2_ff_was_paused = 1;
 					Newdemo_vcr_state = ND_STATE_PLAYBACK;
@@ -1736,8 +1756,8 @@ void newdemo2_playback_one_frame(void)
 		/* One recorded tick is one frame of the recording's own speed. Play them by the time each one
 		 * took, so a demo recorded at a low frame rate is not played fast on a faster machine. */
 		if (advance)
-			nd2_pb_acc += FrameTime * nd2_ff_mult;
-		nd2_ff_mult = 1;
+			nd2_pb_acc += FrameTime * nd2_ff_mult / 10;
+		nd2_ff_mult = 10;
 		for (; advance;) {
 			/* The tick on screen stays until its recorded time is used up; only then the next one is read.
 			 * (Reading a tick on every frame made a demo recorded at a low frame rate play fast.) */
