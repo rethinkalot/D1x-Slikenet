@@ -56,6 +56,13 @@ previous = next((r for r in releases[1:] if r), [])  # what the last release wit
 now = {t.lower(): s for t, s in sections(points[0]).items()}
 previous = [(LABELS.get(now[t.lower()], now[t.lower()]), t) for _, t in previous if t.lower() in now]
 
+# A release commit whose subject starts with the headphones is a one-line post: the links and that line
+subject = git('log', '-1', '--format=%s').strip()
+if subject.startswith('\U0001F3A7'):
+    print('\n'.join(['## ' + name, '- Models-n-Textures: ' + models_url,
+                     '- %sx-Redux-SLikeNet: %s' % (game, zip_url), subject]))
+    sys.exit(0)
+
 rows = []
 for row in current + previous:
     if row[1].lower() not in {t.lower() for _, t in rows}:
