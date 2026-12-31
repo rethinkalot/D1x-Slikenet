@@ -190,8 +190,9 @@ void init_cockpit()
 	}
 #endif
 
-	if (is_observer() && !can_draw_observer_cockpit())
-		PlayerCfg.CurrentCockpitMode = CM_FULL_SCREEN;
+	// an observer always gets the chosen HUD back when the view allows it (first person again, another player)
+	if (is_observer() && PlayerCfg.CurrentCockpitMode != CM_LETTERBOX && PlayerCfg.CurrentCockpitMode != CM_REAR_VIEW)
+		PlayerCfg.CurrentCockpitMode = can_draw_observer_cockpit() ? PlayerCfg.PreferredCockpitMode : CM_FULL_SCREEN;
 
 	// 3D cockpit: fall back to full screen if the model can't be loaded
 	if (PlayerCfg.CurrentCockpitMode == CM_MODEL_3D && !cockpit3d_available())

@@ -241,6 +241,9 @@ The gun tips of the second pyro are now dark grey, no longer flat black.
 
 ## BugFixes
 
+- **Steady Frame Rate in 1.1**
+The 1.1 build no longer writes a log line every frame in net games, so FPS holds steady.
+
 - **No ship flash before respawn.** A dead player's ship no longer shows briefly at the spot they died just before they spawn.
 - **No stray shots from the death spot.** Pressing fire to respawn no longer makes a shot appear where you died.
 - **No flares while dead.** With Preview spawn, a dead player can no longer launch a flare from where they died.

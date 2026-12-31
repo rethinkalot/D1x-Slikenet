@@ -3719,7 +3719,8 @@ int observer_maybe_show_streaks(int startY) {
         if (is_anarchy && n_players == 2 + (Netgame.host_is_obs ? 1 : 0)) {
             int initial_score = Players[pnum].net_kills_total;
             int initial_opp_score = Players[player_list[1 - i]].net_kills_total;
-            if (initial_score >= 5) {
+            // a player can have a score and no events (demo, joined mid-match)
+            if (initial_score >= 5 && Last_event[pnum] && Last_event[player_list[1 - i]]) {
                 ev = Last_event[pnum];
                 opp_ev = Last_event[player_list[1 - i]];
                 last_ev = ev;

@@ -458,8 +458,10 @@ extern "C" int slikenet_receive(void *buf, int maxlen, void *out_addr, int addr_
             n = 0;
         plain_mutex.Unlock();
         if (n)
+        {
             con_printf(SLIKENET_CON_STATUS, "\033[32mSLikeNet Handshake IN: %u packets, last id %u, %u bytes, from %s\033[0m\n", n, id, len, from.ToString(true));
             con_log_only("SLikeNet handshake IN: %u packets, last id %u, %u bytes, from %s", n, id, len, from.ToString(true));
+        }
     }
 
     for (; (packet = peer->Receive()) != 0; peer->DeallocatePacket(packet))

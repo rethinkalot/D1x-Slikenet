@@ -712,9 +712,9 @@ void toggle_cockpit()
 			break;
 	}
 
+	PlayerCfg.PreferredCockpitMode = new_mode; // first: init_cockpit reads it for observers
 	select_cockpit(new_mode);
 	HUD_clear_messages();
-	PlayerCfg.PreferredCockpitMode = new_mode;
 	write_player_file();
 }
 

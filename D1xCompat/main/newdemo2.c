@@ -198,16 +198,16 @@ static void nd2_log_sound(const char *kind, int soundno, short segnum, vms_vecto
 		return;
 	tgt = nd2_observer_playback_active && !nd2_observer_free_camera ? nd2_player_object(nd2_observer_target_player) : NULL;
 	if (tgt)
-		con_printf(CON_NORMAL, "dem2 sound: the watched ship %d is at seg %d (%d,%d,%d), the listener %s\n", nd2_observer_target_player,
+		con_printf(CON_DEBUG, "dem2 sound: the watched ship %d is at seg %d (%d,%d,%d), the listener %s\n", nd2_observer_target_player,
 			(int)tgt->segnum, f2i(tgt->pos.x), f2i(tgt->pos.y), f2i(tgt->pos.z), Viewer == &nd2_observer_camera ? "is the observer camera" : "is another object");
 	if (spos) {
 		int volume = 0, pan = 0;
 		digi_get_sound_loc(&Viewer->orient, &Viewer->pos, Viewer->segnum, spos, segnum, max_volume, &volume, &pan, max_distance);
-		con_printf(CON_NORMAL, "dem2 sound %s %d: listener seg %d (%d,%d,%d) watching player %d, source seg %d (%d,%d,%d), volume %d pan %d\n",
+		con_printf(CON_DEBUG, "dem2 sound %s %d: listener seg %d (%d,%d,%d) watching player %d, source seg %d (%d,%d,%d), volume %d pan %d\n",
 			kind, soundno, (int)Viewer->segnum, f2i(Viewer->pos.x), f2i(Viewer->pos.y), f2i(Viewer->pos.z), nd2_observer_target_player,
 			(int)segnum, f2i(spos->x), f2i(spos->y), f2i(spos->z), volume, pan);
 	} else
-		con_printf(CON_NORMAL, "dem2 sound %s %d: listener seg %d (%d,%d,%d) watching player %d\n",
+		con_printf(CON_DEBUG, "dem2 sound %s %d: listener seg %d (%d,%d,%d) watching player %d\n",
 			kind, soundno, (int)Viewer->segnum, f2i(Viewer->pos.x), f2i(Viewer->pos.y), f2i(Viewer->pos.z), nd2_observer_target_player);
 }
 static object *nd2_authoritative_dead_player_camera;
@@ -1254,7 +1254,7 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		angle = (int)nd2_u32_at(payload + 4);
 		volume = length == 12 ? (int)nd2_u32_at(payload + 8) : F1_0;
 		if (GameArg.DemoLog && Viewer)
-			con_printf(CON_NORMAL, "dem2 sound 3D (pan and volume as the recorder heard it) %d: angle %d volume %d, watching player %d\n", soundno, angle, volume, nd2_observer_target_player);
+			con_printf(CON_DEBUG, "dem2 sound 3D (pan and volume as the recorder heard it) %d: angle %d volume %d, watching player %d\n", soundno, angle, volume, nd2_observer_target_player);
 		digi_play_sample_3d(soundno, angle, volume, type == ND2_RECORD_SOUND_3D_ONCE);
 		return 1;
 	}

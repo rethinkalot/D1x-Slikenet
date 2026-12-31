@@ -19,6 +19,7 @@
 #include "gameseq.h"
 #include "multi.h"
 #include "newdemo.h"
+#include "newdemo2.h"
 #include "endlevel.h"
 #include "laser.h"
 #include "playsave.h"
@@ -636,7 +637,9 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 	bubble->shutdown_fade = invul_ending ? invul_fade : collapse_fade;
 	// Seen from inside only while you are looking out of that ship: flying a
 	// guided missile, your own bubble is an ordinary one around the ship.
-	bubble->self_bubble = (pnum == Player_num && Viewer == obj && !chasecam_active()) ? 1.0f : 0.0f; // the chase camera is outside the bubble
+	// An observer or demo watching a ship first person looks out of it too: same inside look, not the brighter outside one
+	bubble->self_bubble = ((pnum == Player_num && Viewer == obj && !chasecam_active()) ||
+		(is_observer() && !Obs_at_distance && is_observing_player() && pnum == Current_obs_player) || (Newdemo_state == ND_STATE_PLAYBACK && obj == newdemo2_first_person_ship())) ? 1.0f : 0.0f; // the chase camera is outside the bubble
 	bubble->charging = sp->charge;
 
 	if (invulnerable || invul_ending)

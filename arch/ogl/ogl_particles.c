@@ -21,6 +21,9 @@
 #include "multi.h"
 #include "../../3d/globvars.h"
 #include "newdemo.h"
+#include "segment.h"
+#include "gameseg.h"
+#include "wall.h"
 
 #define PT_MAX      4096
 #define PT_HEAT_MAX 8
@@ -40,6 +43,8 @@ typedef struct
 	unsigned char lava;    /* smoke off lava: lit warm from below all its life */
 	unsigned char thru;    /* the observer outline: drawn in a second pass without depth, so it shows through walls */
 	unsigned char tinted;  /* a missile's trail: glows in tint, fading to grey */
+	unsigned char placed;  /* seg has been looked up */
+	int seg;               /* the cube it is in, -1 unknown */
 	float tint[3];
 } pt_particle;
 
@@ -47,6 +52,7 @@ typedef struct { float p[3], radius, age, life; } pt_heat;
 
 static pt_particle pt[PT_MAX];
 static int pt_n;
+static int pt_seg_hint, pt_seg_cached = -1; /* see pt_find_seg */
 static pt_heat pt_heats[PT_HEAT_MAX];
 static int pt_nheat;
 #define PT_RING_MAX 12
@@ -112,6 +118,7 @@ void ogl_particles_clear(void)
 {
 	pt_n = pt_nheat = pt_nring = pt_ngoo = pt_naura = 0;
 	pt_nlava = 0;
+	pt_seg_cached = -1;
 }
 
 int ogl_particles_quiet;
@@ -616,6 +623,53 @@ static void pt_lava_emit(float dt)
 	}
 }
 
+/* Particles stay on their side of the walls: each remembers its cube and goes out when it
+ * would leave through anything solid. */
+static float pt_seg_cached_p[3];
+
+static void pt_to_vec(vms_vector *v, const float p[3])
+{
+	v->x = (fix)(p[0] * 65536.0f);
+	v->y = (fix)(p[1] * 65536.0f);
+	v->z = (fix)(p[2] * 65536.0f);
+}
+
+static int pt_find_seg(const float p[3])
+{
+	vms_vector v;
+
+	if (pt_seg_cached >= 0 && !memcmp(p, pt_seg_cached_p, sizeof(pt_seg_cached_p)))
+		return pt_seg_cached; /* a burst: many particles from one point */
+	pt_to_vec(&v, p);
+	pt_seg_cached = find_point_seg(&v, pt_seg_hint <= Highest_segment_index ? pt_seg_hint : 0);
+	if (pt_seg_cached >= 0)
+		pt_seg_hint = pt_seg_cached;
+	memcpy(pt_seg_cached_p, p, sizeof(pt_seg_cached_p));
+	return pt_seg_cached;
+}
+
+static int pt_hit_wall(pt_particle *s)
+{
+	vms_vector v;
+	int hop, side;
+
+	pt_to_vec(&v, s->p);
+	for (hop = 0; hop < 4; hop++)
+	{
+		segmasks m = get_seg_masks(&v, s->seg, 0, __FILE__, __LINE__);
+
+		if (!m.centermask)
+			return 0;
+		for (side = 0; side < 6; side++)
+			if ((m.centermask & (1 << side)) && (WALL_IS_DOORWAY(&Segments[s->seg], side) & WID_FLY_FLAG))
+				break;
+		if (side == 6)
+			return 1;
+		s->seg = Segments[s->seg].children[side];
+	}
+	return 0;
+}
+
 void ogl_particles_update(double now)
 {
 	float dt;
@@ -653,8 +707,18 @@ void ogl_particles_update(double now)
 		if (s->lava)
 			pt_lava_puffs++;
 		f = expf(-s->drag * dt);
+		if (!s->placed)
+		{
+			s->seg = pt_find_seg(s->p);
+			s->placed = 1;
+		}
 		s->v[0] *= f; s->v[1] *= f; s->v[2] *= f;
 		s->p[0] += s->v[0] * dt; s->p[1] += s->v[1] * dt; s->p[2] += s->v[2] * dt;
+		if (!s->thru && s->seg >= 0 && s->seg <= Highest_segment_index && pt_hit_wall(s))
+		{
+			pt[i] = pt[--pt_n];
+			continue;
+		}
 		s->size += s->grow * dt;
 		i++;
 	}
