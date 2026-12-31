@@ -1347,7 +1347,7 @@ void net_udp_receive_sequence_packet(ubyte *data, UDP_sequence_packet *seq, stru
     
     seq->type = data[0];						len++;
     seq->token = GET_INTEL_INT(data + len); len += 4;  
-    memcpy(seq->player.callsign, &(data[len]), CALLSIGN_LEN+1);	len += CALLSIGN_LEN+1;
+	multi_copy_text(seq->player.callsign, &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
     seq->player.connected = data[len];				len++;   
     memcpy (&(seq->player.rank),&(data[len]),1);			len++;
     seq->player.color = data[len]; len++; 
@@ -1529,7 +1529,9 @@ net_udp_new_player(UDP_sequence_packet *their)
 
     pnum = their->player.connected;
 
-    Assert(pnum >= 0);
+	if (pnum < 0 || pnum >= MAX_PLAYERS)
+		return;
+
     Assert(pnum < Netgame.max_numplayers);
     
     if (Newdemo_state == ND_STATE_RECORDING) {
@@ -1673,7 +1675,7 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
         Netgame.observers[obsnum].LastPacketTime = timer_query();
         Netgame.observers[obsnum].connected = 0; // Not yet connected, see net_udp_send_rejoin_sync
         Netgame.observers[obsnum].protocol.udp.addr = their->player.protocol.udp.addr;
-        strncpy((char*) &Netgame.observers[obsnum].callsign, (char*) &their->player.callsign, 8);
+		memcpy(Netgame.observers[obsnum].callsign, their->player.callsign, CALLSIGN_LEN+1);
         net_udp_recount_observers();
         Netgame.numobservers++; // this one, still joining
 
@@ -2957,9 +2959,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
         recv_game.program_iver[2] = GET_INTEL_SHORT(&(data[len]));			len += 2;
         
         recv_game.GameID = GET_INTEL_INT(&(data[len]));					len += 4;
-        memcpy(&recv_game.game_name, &(data[len]), NETGAME_NAME_LEN+1);			len += (NETGAME_NAME_LEN+1);
-        memcpy(&recv_game.mission_title, &(data[len]), MISSION_NAME_LEN+1);		len += (MISSION_NAME_LEN+1);
-        memcpy(&recv_game.mission_name, &(data[len]), 9);				len += 9;
+		multi_copy_text(recv_game.game_name, &(data[len]), NETGAME_NAME_LEN);			len += (NETGAME_NAME_LEN+1);
+		multi_copy_text(recv_game.mission_title, &(data[len]), MISSION_NAME_LEN);		len += (MISSION_NAME_LEN+1);
+		multi_copy_text(recv_game.mission_name, &(data[len]), 8);				len += 9;
         recv_game.levelnum = GET_INTEL_INT(&(data[len]));				len += 4;
         recv_game.gamemode = data[len];							len++;
         recv_game.RefusePlayers = data[len];						len++;
@@ -3006,7 +3008,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 
         for (i = 0; i < MAX_PLAYERS+4; i++)
         {
-            memcpy(&Netgame.players[i].callsign, &(data[len]), CALLSIGN_LEN+1);	len += CALLSIGN_LEN+1;
+			multi_copy_text(Netgame.players[i].callsign, &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
             Netgame.players[i].connected = data[len];				len++;
             Netgame.players[i].rank = data[len];					len++;
             Netgame.players[i].color = data[len];					len++;
@@ -3029,9 +3031,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
                 len += sizeof(struct _sockaddr);
             }
         }
-        memcpy(&Netgame.game_name, &(data[len]), NETGAME_NAME_LEN+1);			len += (NETGAME_NAME_LEN+1);	
-        memcpy(&Netgame.mission_title, &(data[len]), MISSION_NAME_LEN+1);		len += (MISSION_NAME_LEN+1);
-        memcpy(&Netgame.mission_name, &(data[len]), 9);					len += 9;
+		multi_copy_text(Netgame.game_name, &(data[len]), NETGAME_NAME_LEN);			len += (NETGAME_NAME_LEN+1);
+		multi_copy_text(Netgame.mission_title, &(data[len]), MISSION_NAME_LEN);		len += (MISSION_NAME_LEN+1);
+		multi_copy_text(Netgame.mission_name, &(data[len]), 8);					len += 9;
         Netgame.levelnum = GET_INTEL_INT(&(data[len]));					len += 4;
         Netgame.gamemode = data[len];							len++;
         Netgame.RefusePlayers = data[len];						len++;
@@ -3048,7 +3050,10 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
         Netgame.ShowEnemyNames = GET_INTEL_SHORT(&(data[len]));				len += 2;
         Netgame.BrightPlayers = GET_INTEL_SHORT(&(data[len]));				len += 2;
         len += 2; // Spawn invul -- no longer used, but don't break tools
-        memcpy(Netgame.team_name, &(data[len]), 2*(CALLSIGN_LEN+1));			len += 2*(CALLSIGN_LEN+1);
+		for (i = 0; i < 2; i++)
+		{
+			multi_copy_text(Netgame.team_name[i], &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
+		}
         for (i = 0; i < MAX_PLAYERS; i++)
         {
             Netgame.locations[i] = GET_INTEL_INT(&(data[len]));			len += 4;
@@ -3111,6 +3116,8 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
         Netgame.team_color[1] = data[len];						len++;
         Netgame.NewSpawnAlgorithm = 0; // a 1.1 host without the trailing byte uses the old spawn algorithm
         if (net_udp_join_r12) { Netgame.NewSpawnAlgorithm = data[len]; len++; }
+
+		multi_check_netgame(&Netgame);
 
         if (Netgame.host_is_obs) {
             multi_make_player_ghost(0);
@@ -3563,7 +3570,10 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
     else if( gamemode == NETGAME_BOUNTY )
         Game_mode = GM_NETWORK | GM_BOUNTY;
     else
+	{
         Int3();
+		Game_mode = GM_NETWORK;
+	}
 
     if(join_as_obs) {
         Game_mode |= GM_OBSERVER;
@@ -4059,7 +4069,7 @@ static void net_udp_slikenet_report(const char *prefix, const char *word, int pn
     snprintf(msg, sizeof(msg), "%s%c%c%s%c%c:%s%s%s", prefix, CC_COLOR, red, word, CC_COLOR, (char)BM_XRGB(0, 28, 0),
         Players[pnum].callsign, reason ? " " : "", reason ? reason : "");
     HUD_init_message_literal(HM_MULTI, msg);
-    snprintf(msg, sizeof(msg), "%s%c%c%s%c%c:%s%s%s", prefix, CC_COLOR, red, word, CC_COLOR, (char)BM_XRGB(0, 31, 0),
+    snprintf(msg, sizeof(msg), "%s%s:%s%s%s", prefix, word,
         Players[pnum].callsign, reason ? " " : "", reason ? reason : "");
     net_udp_slikenet_chat(msg);
 }
@@ -4378,7 +4388,7 @@ void net_udp_send_data(const ubyte * ptr, int len, int priority )
     if (Endlevel_sequence)
         return;
 
-    if ((UDP_MData.mbuf_size+len) > UPID_MDATA_BUF_SIZE )
+	if ((UDP_MData.mbuf_size+len) > UPID_MDATA_MAX_DATA )
     {
         check = ptr[0];
         net_udp_send_mdata(0, timer_query());
@@ -4388,7 +4398,7 @@ void net_udp_send_data(const ubyte * ptr, int len, int priority )
         (void)check;
     }
 
-    Assert(UDP_MData.mbuf_size+len <= UPID_MDATA_BUF_SIZE);
+	Assert(UDP_MData.mbuf_size+len <= UPID_MDATA_MAX_DATA);
 
     memcpy( &UDP_MData.mbuf[UDP_MData.mbuf_size], ptr, len );
     UDP_MData.mbuf_size += len;

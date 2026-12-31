@@ -4,6 +4,11 @@ Compatible with [D1x Raytracer](https://github.com/rethinkalot/D1x-Raytracer/tre
 
 ## Multiplayer
 
+- **D1x-SLikeNet 1.1 Plays With Redux 1.2**
+The 1.1 build now joins and hosts D1x-Redux 1.2 games as well as 1.1 (Redux 1.2 players cannot observe yet).
+- **Hardened Against Tampering**
+Text and settings from other players and hosts are now checked: hostile names, bad game settings and oversized packets can't crash your game.
+
 - **Faster, steadier netcode.** In-game traffic now runs over SLikeNet for ship positions and combat actions. Lobby, joining, discovery and observers share the same single port (42424 by default), so there is nothing extra to open.
 - **Real delivery modes.** Late or out-of-order position packets are dropped and the newest wins. Important game data is delivered reliably and in order, and the rest stays unreliable. The acknowledgement counter is now 32-bit, so long games don't wrap it.
 - **Up to 90 packets per second.** The Packets Per Second setting (10-90) now holds its target even when frames run late.

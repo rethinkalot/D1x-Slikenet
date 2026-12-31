@@ -4,8 +4,11 @@ Compatible with [D1x Raytracer](https://github.com/rethinkalot/D1x-Raytracer/tre
 
 ## Multiplayer
 
-- **D1x-SLikeNet 1.1 Plays With Redux 1.1**
-Protocol 30005, so it joins and hosts Redux 1.1 games, with plain UDP as the fallback when a SLikeNet link cannot come up. The host option SLikeNet only allows 90 packets per second but turns Redux 1.1 players away; without it the limit is 40. UPnP opens UDP 42424 on your router if UPnP is switched on.
+- **Hardened Against Tampering**
+Text and settings from other players and hosts are now checked: hostile names, bad game settings and oversized packets can't crash your game.
+
+- **D1x-SLikeNet 1.1 Plays With Redux 1.1 and 1.2**
+It joins and hosts Redux 1.1 and 1.2 games (Redux 1.2 players cannot observe a SLikeNet host yet), with plain UDP as the fallback when a SLikeNet link cannot come up. The host option SLikeNet only allows 90 packets per second but turns Redux 1.1 players away; without it the limit is 40. UPnP opens UDP 42424 on your router if UPnP is switched on.
 
 - **D1x-SLikeNet 1.2: SLikeNet Only, No UDP Fallback**
 The game runs over the SLikeNet lane after the menu and there is no plain UDP fallback, so a player whose link fails is reported and removed. Only approved PIG files can join. Not compatible with Redux or the 1.1 build.

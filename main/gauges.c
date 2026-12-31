@@ -3962,7 +3962,7 @@ void observer_maybe_show_death_log(int y) {
             gr_get_string_size(killer, &sw, &sh, &aw);
             x -= sw;
             gr_set_fontcolor(killer_color, -1);
-            gr_printf(x, y, killer);
+			gr_printf(x, y, "%s", killer);
             x -= 8;
         }
 
@@ -3971,7 +3971,7 @@ void observer_maybe_show_death_log(int y) {
             gr_get_string_size(reason, &sw, &sh, &aw);
             x -= sw;
             gr_set_fontcolor(reason_color, -1);
-            gr_printf(x, y, reason);
+			gr_printf(x, y, "%s", reason);
             x -= 8;
         }
 
@@ -4003,7 +4003,7 @@ void observer_maybe_show_death_log(int y) {
             x = grd_curcanv->cv_bitmap.bm_w - 5;
             gr_get_string_size(damage_for, &sw, &sh, &aw);
             x -= sw;
-            gr_printf(x, y, damage_for);
+			gr_printf(x, y, "%s", damage_for);
             y += LINE_SPACING;
 
             dtt = First_damage_taken_previous_totals[kle->killed_id];
@@ -4068,7 +4068,7 @@ void observer_maybe_show_death_log(int y) {
                 x = grd_curcanv->cv_bitmap.bm_w - 5;
                 gr_get_string_size(damage_for, &sw, &sh, &aw);
                 x -= sw;
-                gr_printf(x, y, damage_for);
+				gr_printf(x, y, "%s", damage_for);
                 y += LINE_SPACING;
 
                 dtt = dtt->next;

@@ -58,8 +58,8 @@ static void con_add_buffer_line(int priority, char *buffer)
  *   -verbose : event, input and window diagnostics (CON_VERBOSE)
  *
  * Either flag on its own shows only its own tier; both together show both.
- * Everything else keeps the plain level comparison, so CON_DEBUG rides on
- * -debug and the notices below it are always emitted. */
+ * CON_DEBUG developer lines need both; everything else keeps the plain level
+ * comparison, so the notices below it are always emitted. */
 static int con_priority_enabled(int priority)
 {
 	if (CON_IS_NET_PRIORITY(priority))
@@ -67,6 +67,10 @@ static int con_priority_enabled(int priority)
 
 	if (priority == CON_VERBOSE)
 		return GameArg.DbgVerboseGiven;
+
+	// Developer chatter needs both flags, so -debug alone stays on the network lines
+	if (priority == CON_DEBUG)
+		return (int)GameArg.DbgVerbose >= CON_DEBUG && GameArg.DbgVerboseGiven;
 
 	return priority <= (int)GameArg.DbgVerbose;
 }
@@ -85,7 +89,7 @@ void con_printf(int priority, const char *fmt, ...)
 		char *p1, *p2;
 
 		va_start (arglist, fmt);
-		vsprintf (buffer,  fmt, arglist);
+		vsnprintf (buffer, CON_LINE_LENGTH - 1, fmt, arglist);
 		va_end (arglist);
 
 		/* Produce a sanitized copy for the rendered console. */

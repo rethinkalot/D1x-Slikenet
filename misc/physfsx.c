@@ -242,7 +242,7 @@ void PHYSFSX_listSearchPathContent()
 
     list = PHYSFS_enumerateFiles("");
     for (i = list; *i != NULL; i++)
-        con_printf(CON_VERBOSE, "PHYSFS: * We've got [%s].\n", *i);
+        con_printf(CON_DEBUG, "PHYSFS: * We've got [%s].\n", *i);
     PHYSFS_freeList(list);
     
     con_printf(CON_VERBOSE, "\n");

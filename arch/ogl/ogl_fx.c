@@ -398,8 +398,11 @@ static int fx_ready(void)
 	GLint prev = 0;
 	if (fx_broken)
 		return 0;
-	if (fx_lit_prog && glIsProgram(fx_lit_prog))
+	static unsigned gen;
+	extern unsigned ogl_context_gen; // ogl_gx.c
+	if (fx_lit_prog && gen == ogl_context_gen)
 		return 1;
+	gen = ogl_context_gen;
 	/* new context: every name is gone */
 	fx_fbo = fx_tex = fx_depth_tex = fx_ms_fbo = fx_ms_color = fx_ms_depth = 0;
 	fx_ldr_fbo = fx_ldr_tex = fx_soft_fbo = fx_soft_tex = 0;

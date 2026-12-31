@@ -89,7 +89,7 @@ void con_printf(int priority, const char *fmt, ...)
 		char *p1, *p2;
 
 		va_start (arglist, fmt);
-		vsprintf (buffer,  fmt, arglist);
+		vsnprintf (buffer, CON_LINE_LENGTH - 1, fmt, arglist);
 		va_end (arglist);
 
 		/* Produce a sanitized copy for the rendered console. */
