@@ -21,6 +21,14 @@ extern "C" {
 #define OGL_PT_IMPACT 1   /* a hit, not a blast: a small spray of sparks, whatever its size */
 #define OGL_PT_QUIET  2   /* a light or monitor shot out: a few sparks only (no smoke, no shimmer) */
 /* an explosion (fireball.c): world position, its size in world units, OGL_PT_ flags */
+// a ring spreading from a blast or a hit: its colour, widest radius and seconds (fireball.c)
+// the fusion wall hit, facing the eye: the explosion's size, and how many seconds its stages take
+void ogl_particles_fusion_hit(const float pos[3], float size, float life);
+// pink glowing motes left behind a fusion bolt in flight
+void ogl_particles_fusion(int objnum, int signature, const float pos[3]);
+// the spiny flame round a fusion bolt: where it is, which way it flies, its size (every frame it lives)
+void ogl_particles_fusion_aura(int objnum, const float pos[3], const float fwd[3], float size);
+void ogl_particles_ring(const float pos[3], float radius, float life, const float color[3]);
 void ogl_particles_explosion(const float pos[3], float size, int flags, const float tint[3]); /* tint: the sparks' colour (strongest channel 1), or NULL for the usual hot orange */
 /* a ship's afterburner (fireball.c drop_afterburner_blobs): a wisp of exhaust smoke left behind
    at pos (an engine), size the blob's size in world units */

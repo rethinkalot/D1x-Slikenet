@@ -366,7 +366,7 @@ int main(int argc, char *argv[])
 	 * included so that the help text stays readable. Opening the "CON" device
 	 * here instead would allocate a console unconditionally, which is why the
 	 * no-console case is pointed at the null device. */
-	if (GameArg.SysShowCmdHelp || GameArg.DbgVerbose >= CON_VERBOSE)
+	if (GameArg.SysShowCmdHelp || GameArg.DbgVerbose >= CON_DEBUG)
 	{
 		if (AllocConsole())
 		{

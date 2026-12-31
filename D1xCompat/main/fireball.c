@@ -26,6 +26,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #include "inferno.h"
 #include "object.h"
+#include "piggy.h"
 #include "vclip.h"
 #include "game.h"
 #include "polyobj.h"
@@ -59,6 +60,10 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #define EXPLOSION_SCALE fl2f(2.5)		//explosion is the obj size times this  
 
 //--unused-- ubyte	Frame_processed[MAX_OBJECTS];
+
+int Explosion_wall_seg = -1, Explosion_wall_side;	// the wall a shot just struck (collide.c)
+
+static int Ring_only[MAX_OBJECTS];	// signature + 1 of a fireball whose picture the particles replace
 
 object *object_create_explosion_sub(object *objp, short segnum, vms_vector * position, fix size, int vclip_type, fix maxdamage, fix maxdistance, fix maxforce, int parent )
 {
@@ -108,7 +113,21 @@ object *object_create_explosion_sub(object *objp, short segnum, vms_vector * pos
 					spark_size = 3.25f;
 					break;
 			}
-			ogl_particles_explosion(p, spark_size, vclip_type == VCLIP_PLAYER_HIT ? OGL_PT_IMPACT : 0, explosion_spark_tint(obj, tint) ? tint : NULL);
+			if (Explosion_weapon != FUSION_ID || vclip_type == VCLIP_PLAYER_HIT) /* a fusion wall hit throws no sparks: ring and glow only */
+				ogl_particles_explosion(p, spark_size, vclip_type == VCLIP_PLAYER_HIT ? OGL_PT_IMPACT : 0, explosion_spark_tint(obj, tint) ? tint : NULL);
+			{	// exp21 also throws a shockwave ring; exp22 (the fusion hit) is its own particle effect and a purple glow instead of its picture
+				static const float orange[3] = { 1.0f, 0.48f, 0.14f };
+				const char *name = piggy_game_bitmap_name(&GameBitmaps[Vclip[vclip_type].frames[0].index]);
+				if (name && !strncmp(name, "exp21", 5))
+					ogl_particles_ring(p, f2fl(size) * 1.0f, 0.7f, orange);
+				if (name && !strncmp(name, "exp22", 5) && ogl_particles_enabled())
+				{
+					extern void fusion_light_pulse(const vms_vector *pos);
+					ogl_particles_fusion_hit(p, f2fl(size), f2fl(Vclip[vclip_type].play_time));
+					fusion_light_pulse(position);
+					Ring_only[objnum] = obj->signature + 1;
+				}
+			}
 		}
 	}
 #endif
@@ -298,12 +317,7 @@ object *explode_badass_weapon(object *obj)
 
 	Assert(wi->damage_radius);
 
-	{	// which weapon's blast this is, so the sound-test build knows whether the sound follows the ship's turns (digiobj.c)
-		extern int Digi_follow_weapon;
-		Digi_follow_weapon = obj->id;
-		digi_link_sound_to_object(SOUND_BADASS_EXPLOSION, obj-Objects, 0, F1_0);
-		Digi_follow_weapon = -1;
-	}
+	digi_link_sound_to_object(SOUND_BADASS_EXPLOSION, obj-Objects, 0, F1_0);
 
 	return object_create_badass_explosion( obj, obj->segnum, &obj->pos, 
 	                                      wi->impact_size,
@@ -398,8 +412,11 @@ object *object_create_debris(object *parent, int subobj_num)
 
 void draw_fireball(object *obj)
 {
-	if ( obj->lifeleft > 0 )
+	if (Ring_only[obj - Objects] == obj->signature + 1)
+		return;
+	if ( obj->lifeleft > 0 ) {
 		draw_vclip_object(obj,obj->lifeleft,0, obj->id);
+	}
 
 }
 

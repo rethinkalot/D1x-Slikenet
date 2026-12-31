@@ -1467,12 +1467,42 @@ const char *ogl_gx_context_desc(void)
 	return gx_desc;
 }
 
+unsigned ogl_context_gen;	// counts the GL contexts seen: what was made in an older one is gone
+
+// A new context hands out the same names again, so "does this name exist" cannot tell: a small
+// buffer holding a number can.
+static int gx_same_context(void)
+{
+	static GLuint buf;
+	static GLuint magic = 0xD1C00000u;
+	GLuint got = 0;
+
+	if (buf && glIsBuffer && glIsBuffer(buf))
+	{
+		glBindBuffer(GL_COPY_READ_BUFFER, buf);
+		glGetBufferSubData(GL_COPY_READ_BUFFER, 0, sizeof(got), &got);
+		glBindBuffer(GL_COPY_READ_BUFFER, 0);
+		if (got == magic)
+			return 1;
+	}
+	if (!glGenBuffers)
+		return 0;
+	magic++;
+	ogl_context_gen++;
+	glGenBuffers(1, &buf);
+	glBindBuffer(GL_COPY_READ_BUFFER, buf);
+	glBufferData(GL_COPY_READ_BUFFER, sizeof(magic), &magic, GL_STATIC_DRAW);
+	glBindBuffer(GL_COPY_READ_BUFFER, 0);
+	con_printf(CON_NORMAL, "OpenGL: new context %u\n", ogl_context_gen);
+	return 0;
+}
+
 void ogl_gx_init(int debug)
 {
 	const char *ver;
 
 	/* sdl12-compat keeps the context through most video mode changes: nothing to redo then */
-	if (gx_vao && glIsVertexArray && glIsVertexArray(gx_vao))
+	if (gx_same_context() && gx_vao)
 		return;
 	if (!S.ready)
 		gx_init_state();

@@ -1260,7 +1260,7 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 	}
 	if (type == ND2_RECORD_SOUND_AT) {
 		vms_vector spos;
-		if (length != 28) return 0;
+		if (length != 28 && length != 60) return 0; // 60: recorded by the sound-test builds, the extra fields are ignored
 		spos.x = (fix)nd2_u32_at(payload + 8); spos.y = (fix)nd2_u32_at(payload + 12); spos.z = (fix)nd2_u32_at(payload + 16);
 		{
 			/* A sound that starts at the listener's own ship (its guns, in first person) is heard from the middle, not from the gun's side */

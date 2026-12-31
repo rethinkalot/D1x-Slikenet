@@ -948,7 +948,7 @@ int enhanced_lighting_effects_on(void)
 #define SPAWN_PULSE_RISE    0.08f   // seconds to full brightness
 #define SPAWN_PULSE_LENGTH  1.2f    // seconds in all
 #define SPAWN_PULSE_RADIUS  60.0f   // game units (a wall segment is 20)
-static struct { float pos[3]; fix64 start; int on; } Spawn_pulse[SPAWN_PULSES];
+static struct { float pos[3]; fix64 start; int on; float col[3], length, radius; } Spawn_pulse[SPAWN_PULSES];
 static int Spawn_pulse_next;
 
 void spawn_light_pulse(const vms_vector *pos)
@@ -960,7 +960,22 @@ void spawn_light_pulse(const vms_vector *pos)
 	Spawn_pulse[Spawn_pulse_next].pos[2] = f2fl(pos->z);
 	Spawn_pulse[Spawn_pulse_next].start = GameTime64;
 	Spawn_pulse[Spawn_pulse_next].on = 1;
+	Spawn_pulse[Spawn_pulse_next].col[0] = 2.2f; Spawn_pulse[Spawn_pulse_next].col[1] = 3.4f; Spawn_pulse[Spawn_pulse_next].col[2] = 6.0f;
+	Spawn_pulse[Spawn_pulse_next].length = SPAWN_PULSE_LENGTH;
+	Spawn_pulse[Spawn_pulse_next].radius = SPAWN_PULSE_RADIUS;
 	Spawn_pulse_next = (Spawn_pulse_next + 1) % SPAWN_PULSES;
+}
+
+// the fusion hit's purple glow on the wall: a light that comes at once and fades over 1.2 seconds
+void fusion_light_pulse(const vms_vector *pos)
+{
+	int i = Spawn_pulse_next;
+	if (!enhanced_lighting_effects_on())
+		return;
+	spawn_light_pulse(pos);
+	Spawn_pulse[i].col[0] = 3.6f; Spawn_pulse[i].col[1] = 1.0f; Spawn_pulse[i].col[2] = 6.0f;
+	Spawn_pulse[i].length = 1.2f;
+	Spawn_pulse[i].radius = SPAWN_PULSE_RADIUS * 0.7f;
 }
 
 #ifdef OGL
@@ -974,7 +989,7 @@ static void spawn_light_pulses_add(void)
 		if (!Spawn_pulse[i].on)
 			continue;
 		age = f2fl(GameTime64 - Spawn_pulse[i].start);
-		if (age < 0.0f || age >= SPAWN_PULSE_LENGTH || !enhanced_lighting_effects_on())
+		if (age < 0.0f || age >= Spawn_pulse[i].length || !enhanced_lighting_effects_on())
 		{
 			Spawn_pulse[i].on = 0; // done, or the clock went back (new level, loaded game)
 			continue;
@@ -983,11 +998,11 @@ static void spawn_light_pulses_add(void)
 			k = age / SPAWN_PULSE_RISE;
 		else
 		{
-			k = 1.0f - (age - SPAWN_PULSE_RISE) / (SPAWN_PULSE_LENGTH - SPAWN_PULSE_RISE);
+			k = 1.0f - (age - SPAWN_PULSE_RISE) / (Spawn_pulse[i].length - SPAWN_PULSE_RISE);
 			k *= k;
 		}
-		col[0] = 2.2f * k; col[1] = 3.4f * k; col[2] = 6.0f * k;
-		ogl_fx_add_light_radius(OGL_FX_LIGHT_POINT, Spawn_pulse[i].pos, col, 3.8f * 64.0f, dir, SPAWN_PULSE_RADIUS);
+		col[0] = Spawn_pulse[i].col[0] * k; col[1] = Spawn_pulse[i].col[1] * k; col[2] = Spawn_pulse[i].col[2] * k;
+		ogl_fx_add_light_radius(OGL_FX_LIGHT_POINT, Spawn_pulse[i].pos, col, 3.8f * 64.0f, dir, Spawn_pulse[i].radius);
 	}
 }
 #endif

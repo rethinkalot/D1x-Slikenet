@@ -2560,6 +2560,8 @@ multi_interp_update_remote(void)
     }
 }
 
+fix64 Multi_appear_due[MAX_PLAYERS];
+
 void
 multi_do_reappear(const ubyte *buf)
 {
@@ -2580,9 +2582,8 @@ multi_do_reappear(const ubyte *buf)
     //}
 
     multi_make_ghost_player(Objects[objnum].id);
-    if (is_observer())
-        observer_camera_update(); // camera to the respawned ship first, so its respawn sound isn't placed from the death site
-    create_player_appearance_effect(&Objects[objnum]);
+    // the spawn flash and sound wait for the ship's new position: here it is still where it died, or on its start spot
+    Multi_appear_due[pnum] = timer_query() + F1_0 / 10;
     PKilledFlags[pnum]=0;
 #ifdef USE_UDP
     if (multi_protocol == MULTI_PROTO_UDP)
@@ -3234,12 +3235,7 @@ multi_do_play_sound(const ubyte *buf)
     Assert(Players[pnum].objnum >= 0);
     Assert(Players[pnum].objnum <= Highest_object_index);
 
-    {	// another player's pickup follows the ship's turns in the sound-test build (digiobj.c)
-        extern int Digi_follow_pickup, digi_is_pickup_sound(int sound_num);
-        Digi_follow_pickup = digi_is_pickup_sound(sound_num);
-        digi_link_sound_to_object( sound_num, Players[pnum].objnum, 0, volume);
-        Digi_follow_pickup = 0;
-    }
+    digi_link_sound_to_object( sound_num, Players[pnum].objnum, 0, volume);
 }
 
 void
