@@ -491,14 +491,13 @@ void draw_polygon_object(object *obj)
     }
 #endif
 
-    //	If option set for bright players in netgame, brighten them!
-    //	In demo playback, always brighten ships and missiles for visibility.
+    // Player ships and missiles look the same everywhere: flat bright light (as with Bright Ships in a netgame)
+    // in single player and demo playback; a netgame follows the host's Bright Ships setting.
 #ifdef NETWORK
-    if (Newdemo_state == ND_STATE_PLAYBACK || ((Newdemo_state == ND_STATE_PLAYBACK ? Newdemo_game_mode : Game_mode) & GM_MULTI)) {
-        // demos do not record Bright Ships: show them as in a normal game, not brighter
-        if (Newdemo_state != ND_STATE_PLAYBACK && Netgame.BrightPlayers)
+    if (Newdemo_state != ND_STATE_PLAYBACK && (Game_mode & GM_MULTI)) {
+        if (Netgame.BrightPlayers)
             light.r = light.g = light.b = F1_0*2;
-    } else if (obj->type == OBJ_PLAYER) // single player: the ship (seen with the chase camera) is always bright too
+    } else if (obj->type == OBJ_PLAYER || obj->type == OBJ_WEAPON)
         light.r = light.g = light.b = F1_0*2;
 #endif
 

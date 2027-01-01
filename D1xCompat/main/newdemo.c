@@ -2857,15 +2857,18 @@ int newdemo_read_frame_information(int rewrite)
     else if (nd_playback_v_rear)
     {
         Rear_view = nd_playback_v_rear;
-        if (PlayerCfg.PreferredCockpitMode == CM_FULL_COCKPIT)
+        if (PlayerCfg.PreferredCockpitMode == CM_FULL_COCKPIT && !(is_observer() && !can_draw_observer_cockpit()))
             select_cockpit(CM_REAR_VIEW);
     }
     else
     {
         Rear_view = 0;
-        // init_cockpit forces full screen for an observer without a cockpit; reselecting the preferred mode every frame would rebuild the canvases each time
-        if (PlayerCfg.CurrentCockpitMode != PlayerCfg.PreferredCockpitMode && !(is_observer() && !can_draw_observer_cockpit()))
-            select_cockpit(PlayerCfg.PreferredCockpitMode);
+        // An observer view without a cockpit is full screen, also after the recorded pilot looked back. Reselecting
+        // the same mode every frame would rebuild the canvases each time.
+        int want = is_observer() && !can_draw_observer_cockpit() ? CM_FULL_SCREEN : PlayerCfg.PreferredCockpitMode;
+
+        if (PlayerCfg.CurrentCockpitMode != want)
+            select_cockpit(want);
     }
 
     if (nd_playback_v_bad_read) {
@@ -3054,22 +3057,6 @@ void newdemo_back_frames(int frames)
 // -demolog: one line per played frame to demo.log (cwd), to find what makes playback step.
 static int nd_log_catchup;	// recorded frames read ahead since the last log line
 
-static void nd_demo_log(fix factor, fix d_play, fix d_recorded, int matched, int total, int viewer_matched, fix viewer_step)
-{
-    static FILE *f;
-    static fix64 last;
-    const fix64 now = timer_query();
-
-    if (!f && !(f = fopen("demo.log", "a")))
-        return;
-    fprintf(f, "t=%.4f dt_ms=%.2f factor=%.3f d_play_ms=%.2f d_rec_ms=%.2f catchup=%d matched=%d/%d viewer=%d vstep=%.4f\n",
-        f2fl(now), last ? f2fl(now - last) * 1000 : 0.0, f2fl(factor), f2fl(d_play) * 1000, f2fl(d_recorded) * 1000,
-        nd_log_catchup, matched, total, viewer_matched, f2fl(viewer_step));
-    fflush(f);	// readable while the game is still running
-    last = now;
-    nd_log_catchup = 0;
-}
-
 void interpolate_frame(fix d_play, fix d_recorded)
 {
     int i, j, num_cur_objs;
@@ -3163,8 +3150,6 @@ void interpolate_frame(fix d_play, fix d_recorded)
         }
     }
 
-    if (GameArg.DemoLog)
-        nd_demo_log(factor, d_play, d_recorded, log_matched, num_cur_objs + 1, log_viewer, log_vstep);
 
     // get back to original position in the demo file.  Reread the current
     // frame information again to reset all of the object stuff not covered

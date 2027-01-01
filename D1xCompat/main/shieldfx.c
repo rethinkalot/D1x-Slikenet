@@ -453,10 +453,12 @@ static void build_player_bubble(RT_ShieldEffects *fx, int pnum, double now)
 	}
 	if (obj->signature != sp->signature)
 	{
+		const int first_sight = sp->signature == -1;
 		sp->signature = obj->signature;
 		reset_player_visuals(sp);
-		// A demo does not replay the appearance event: a ship that shows up on screen in a playback (demo start, or back from dead) gets its spawn-in bubble here
-		if (Newdemo_state == ND_STATE_PLAYBACK && bubble_choice_on())
+		// A demo does not replay the appearance event: a ship first showing up in a playback gets its spawn-in bubble here.
+		// Not on a mere new object ID (it happens near a demo's end); back from dead is handled below.
+		if (first_sight && Newdemo_state == ND_STATE_PLAYBACK && bubble_choice_on())
 			sp->spawned_at = spawn_now();
 	}
 	// The spawn-in does not rest on the appearance message alone: any ship going from dead to alive gets it, live and in demos

@@ -310,7 +310,7 @@ void ReadCmdArgs(void)
 
 	GameArg.GameLogTimeStamp	= FindArg("-gamelog_timestamp");
 	GameArg.GameLogSplit		= FindArg("-gamelog_split");
-	GameArg.DemoLog		= 1; /* baked default: same as -demolog */
+	GameArg.DemoLog		= FindArg("-demolog");
 	GameArg.FpsLog		= !FindArg("-nofpslog"); /* baked default: the frame log is on (-nofpslog turns it off) */
 	GameArg.HudLog		= FindArg("-hudlog");
 	GameArg.MemLogTimeStamp	= FindArg("-memlog_timestamp");

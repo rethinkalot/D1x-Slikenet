@@ -401,6 +401,25 @@ int RegisterPlayer()
 	return 1;
 }
 
+// The menu font has capitals only: the x of "D1x" is drawn smaller so it reads as a small x.
+static void draw_version_line(int y)
+{
+	const char *s = GameArg.SysOpenVR ? DESCENT_VERSION " VR" : DESCENT_VERSION;	// -OpenVR: "... SLikeNet VR"
+	char head[3] = { s[0], s[1], 0 };
+	float fx = FNTScaleX, fy = FNTScaleY;
+	int hw, hh, xw, xh, rw, rh, a, x;
+
+	gr_get_string_size(head, &hw, &hh, &a);
+	gr_get_string_size(s + 3, &rw, &rh, &a);
+	FNTScaleX = fx * 0.75f, FNTScaleY = fy * 0.75f;
+	gr_get_string_size("x", &xw, &xh, &a);
+	x = (grd_curcanv->cv_bitmap.bm_w - (hw + xw + rw)) / 2;
+	gr_string(x + hw, y + hh - xh, "x");
+	FNTScaleX = fx, FNTScaleY = fy;
+	gr_string(x, y, head);
+	gr_string(x + hw + xw, y, s + 3);
+}
+
 // Draw Copyright and Version strings
 void draw_copyright()
 {
@@ -409,7 +428,7 @@ void draw_copyright()
 	gr_set_fontcolor(BM_XRGB(6,6,6),-1);
 	gr_string(0x8000,SHEIGHT-LINE_SPACING,TXT_COPYRIGHT);
 	gr_set_fontcolor( BM_XRGB(25,0,0), -1);
-	gr_string(0x8000,SHEIGHT-(LINE_SPACING*2),GameArg.SysOpenVR ? DESCENT_VERSION " VR" : DESCENT_VERSION);	// -OpenVR: "... SLikeNet VR"
+	draw_version_line(SHEIGHT-(LINE_SPACING*2));
 }
 
 int main_menu_handler(newmenu *menu, d_event *event, int *menu_choice )
@@ -3394,6 +3413,7 @@ void do_obs_menu(void)
 			}
 		}
 	} while (i == OBS_MENU_MODE_SWITCHED || i == OBS_MENU_OVERWRITE_MODES);
+	write_player_file(); // kept even if the game is closed before the Options menu is
 }
 
 
@@ -3434,6 +3454,13 @@ int menu_obs_options_handler ( newmenu *menu, d_event *event, void *userdata )
 			break;
 
 		case EVENT_NEWMENU_SELECTED:
+			// Enter on a checkbox ticks it and stays in the menu (it used to close the menu without ticking)
+			if (newmenu_get_items(menu)[citem].type == NM_TYPE_CHECK) {
+				newmenu_get_items(menu)[citem].value = !newmenu_get_items(menu)[citem].value;
+				event->type = EVENT_NEWMENU_CHANGED;
+				menu_obs_options_handler(menu, event, userdata);
+				return 1;
+			}
 			if (citem == 1) {
 				newmenu_listbox1("Select Game Mode", SDL_arraysize(Obs_mode_names), (char **)Obs_mode_names,
 					1, cmode, select_obs_game_mode_handler, obs_menu_data);

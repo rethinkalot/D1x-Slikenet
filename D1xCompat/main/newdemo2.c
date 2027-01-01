@@ -191,25 +191,6 @@ static object *nd2_listener_begin(void)
 		Viewer = &nd2_observer_camera;
 	return saved;
 }
-static void nd2_log_sound(const char *kind, int soundno, short segnum, vms_vector *spos, fix max_volume, fix max_distance)
-{
-	object *tgt;
-	if (!GameArg.DemoLog || !Viewer)
-		return;
-	tgt = nd2_observer_playback_active && !nd2_observer_free_camera ? nd2_player_object(nd2_observer_target_player) : NULL;
-	if (tgt)
-		con_printf(CON_DEBUG, "dem2 sound: the watched ship %d is at seg %d (%d,%d,%d), the listener %s\n", nd2_observer_target_player,
-			(int)tgt->segnum, f2i(tgt->pos.x), f2i(tgt->pos.y), f2i(tgt->pos.z), Viewer == &nd2_observer_camera ? "is the observer camera" : "is another object");
-	if (spos) {
-		int volume = 0, pan = 0;
-		digi_get_sound_loc(&Viewer->orient, &Viewer->pos, Viewer->segnum, spos, segnum, max_volume, &volume, &pan, max_distance);
-		con_printf(CON_DEBUG, "dem2 sound %s %d: listener seg %d (%d,%d,%d) watching player %d, source seg %d (%d,%d,%d), volume %d pan %d\n",
-			kind, soundno, (int)Viewer->segnum, f2i(Viewer->pos.x), f2i(Viewer->pos.y), f2i(Viewer->pos.z), nd2_observer_target_player,
-			(int)segnum, f2i(spos->x), f2i(spos->y), f2i(spos->z), volume, pan);
-	} else
-		con_printf(CON_DEBUG, "dem2 sound %s %d: listener seg %d (%d,%d,%d) watching player %d\n",
-			kind, soundno, (int)Viewer->segnum, f2i(Viewer->pos.x), f2i(Viewer->pos.y), f2i(Viewer->pos.z), nd2_observer_target_player);
-}
 static object *nd2_authoritative_dead_player_camera;
 static object *nd2_authoritative_viewer_save;
 static object *nd2_authoritative_slew_obj;
@@ -1235,7 +1216,6 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		soundno = (int)nd2_u32_at(payload);
 		if (!nd2_watching_recorder() || (soundno == SOUND_HOMING_WARNING && !newdemo2_first_person()))
 			return 1; /* not the recorder's view: its own sounds stay silent; the lock warning is heard from a cockpit only */
-		nd2_log_sound("2D (the recorder's own)", soundno, 0, NULL, 0, 0);
 		digi_play_sample(soundno, F1_0);
 		return 1;
 	}
@@ -1244,7 +1224,6 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		soundno = (int)nd2_u32_at(payload);
 		if (!nd2_watching_recorder() || (soundno == SOUND_HOMING_WARNING && !newdemo2_first_person()))
 			return 1; /* not the recorder's view: its own sounds stay silent; the lock warning is heard from a cockpit only */
-		nd2_log_sound("2D once (the recorder's own)", soundno, 0, NULL, 0, 0);
 		digi_play_sample_once(soundno, F1_0);
 		return 1;
 	}
@@ -1253,8 +1232,6 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 		soundno = (int)nd2_u32_at(payload);
 		angle = (int)nd2_u32_at(payload + 4);
 		volume = length == 12 ? (int)nd2_u32_at(payload + 8) : F1_0;
-		if (GameArg.DemoLog && Viewer)
-			con_printf(CON_DEBUG, "dem2 sound 3D (pan and volume as the recorder heard it) %d: angle %d volume %d, watching player %d\n", soundno, angle, volume, nd2_observer_target_player);
 		digi_play_sample_3d(soundno, angle, volume, type == ND2_RECORD_SOUND_3D_ONCE);
 		return 1;
 	}
@@ -1266,7 +1243,6 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 			/* A sound that starts at the listener's own ship (its guns, in first person) is heard from the middle, not from the gun's side */
 			object *listener = nd2_observer_playback_active ? &nd2_observer_camera : Viewer;
 			if (listener && vm_vec_dist_quick(&spos, &listener->pos) < F1_0 * 5) {
-				nd2_log_sound("by place, at the listener: centred", (int)nd2_u32_at(payload), (short)(int)nd2_u32_at(payload + 4), &spos, (fix)nd2_u32_at(payload + 20), (fix)nd2_u32_at(payload + 24));
 				digi_play_sample((int)nd2_u32_at(payload), (fix)nd2_u32_at(payload + 20));
 				return 1;
 			}
@@ -1275,7 +1251,6 @@ static int nd2_apply_record(unsigned type, const unsigned char *payload, unsigne
 			object *saved_viewer = nd2_listener_begin();
 			if ((int)nd2_u32_at(payload) == SOUND_PLAYER_GOT_HIT)
 				shieldfx_confirmed_hit_flash(&spos); // the clang of a confirmed hit: the outline shows it through a wall
-			nd2_log_sound("by place", (int)nd2_u32_at(payload), (short)(int)nd2_u32_at(payload + 4), &spos, (fix)nd2_u32_at(payload + 20), (fix)nd2_u32_at(payload + 24));
 			digi_play_sound_at((int)nd2_u32_at(payload), (short)(int)nd2_u32_at(payload + 4), &spos, (fix)nd2_u32_at(payload + 20), (fix)nd2_u32_at(payload + 24));
 			Viewer = saved_viewer;
 		}
@@ -2077,7 +2052,6 @@ int newdemo2_handle_observer_action(int action)
 	}
 	if (action == OBSERVER_CONTROL_DEMO_FF || action == OBSERVER_CONTROL_DEMO_RW || action == OBSERVER_CONTROL_DEMO_MODIFIER)
 		return 1; // held keys: read every frame in newdemo2_playback_one_frame
-	con_printf(CON_NORMAL, "dem2 observer bind %d: active %d, free %d, target %d, distance %d\n", action, nd2_observer_playback_active, nd2_observer_free_camera, nd2_observer_target_player, Obs_at_distance);
 	if (!nd2_observer_playback_active) {
 		if (action != OBSERVER_CONTROL_TOGGLE_MODE)
 			return 0;

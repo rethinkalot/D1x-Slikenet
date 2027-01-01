@@ -187,28 +187,23 @@ void digi_play_sample( int soundno, fix max_volume )
 // The cockpit sound of an event at the player's own ship (your gunfire): flat while playing, as always. A dem2 records
 // it by place instead of flat, so watching another player does not play it from the recorder's cockpit.
 // -demolog: a flushed line before and after each step, so a game that dies here leaves the last step in the gamelog
-#define DIGI_CRUMB(...) do { if ( GameArg.DemoLog ) { con_printf( CON_NORMAL, __VA_ARGS__ ); con_flush_log(); } } while (0)
 // a segment a sound can be placed in; anything else (dead, between levels) plays flat
 static int digi_seg_ok( int segnum ) { return segnum >= 0 && segnum <= Highest_segment_index; }
 
 void digi_play_sample_at( int soundno, fix max_volume, short segnum, vms_vector *pos )
 {
-	DIGI_CRUMB( "sound-at: sound %d seg %d recording %d\n", soundno, (int)segnum, Newdemo_state == ND_STATE_RECORDING );
 	if ( Newdemo_state == ND_STATE_RECORDING && !(digi_seg_ok( segnum ) && pos && newdemo_record_sound_at( soundno, segnum, pos, max_volume, F1_0 * 256 )) )
 		newdemo_record_sound( soundno );
-	DIGI_CRUMB( "sound-at: recorded\n" );
 
 	soundno = digi_xlat_sound(soundno);
 
 	if (soundno < 0 ) return;
 
 	digi_start_sound( soundno, max_volume, 0xffff/2, 0, -1, -1, -1 );
-	DIGI_CRUMB( "sound-at: played\n" );
 }
 
 void digi_play_sample_ship( int soundno, fix max_volume )
 {
-	DIGI_CRUMB( "sound-ship: sound %d console object %s\n", soundno, ConsoleObject ? "set" : "NULL" );
 	if ( ConsoleObject && digi_seg_ok( ConsoleObject->segnum ) )
 		digi_play_sample_at( soundno, max_volume, ConsoleObject->segnum, &ConsoleObject->pos );
 	else
