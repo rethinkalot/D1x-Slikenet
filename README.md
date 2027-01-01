@@ -137,8 +137,8 @@ The weapon picture boxes no longer draw a black backing, so a custom 2D cockpit 
 
 ## Features
 
-- **Two Builds In One Zip: 1.1 And 1.2**
-The download holds D1x-SLikeNet1.1.exe and D1x-SLikeNet1.2.exe. Play 1.1 to join Redux 1.1 games, and 1.2 for the full OpenGL game with other 1.2 players.
+- **New Names: D1x-SLikeNet.exe And D1x-SLikeNet-GL.exe**
+The download is now D1x-SLikeNetBinaries.zip. It holds D1x-SLikeNet.exe (was 1.1), which joins Redux games, and D1x-SLikeNet-GL.exe (was 1.2), the full OpenGL game. The window titles and main menu match.
 
 - **Fullscreen, Borderless And Windowed Modes**
 The Fullscreen and Borderless window boxes in Screen Resolution now give four real modes. Fullscreen alone is exclusive and keeps the mouse trapped. Fullscreen with Borderless covers your whole monitor and shows the game picture pixel for pixel in the middle, with black around it; a resolution bigger than the monitor is shrunk to fit. Borderless alone stays exactly where your window was, and a bordered window slides back on screen after a resolution change. Before, Borderless did nothing in fullscreen and a resized window could open half off the screen.
@@ -240,6 +240,21 @@ The red muzzle flash textures fade smoothly now instead of showing hard red blob
 The gun tips of the second pyro are now dark grey, no longer flat black.
 
 ## BugFixes
+
+- **Demo Black Bar Gone**
+Watching a recorded rear view without a cockpit no longer leaves a black bar across the screen.
+
+- **Observer Options Tick With Enter**
+Enter ticks the checkboxes in the observer options menu, and leaving the menu saves them to your profile.
+
+- **RTA And IGT Start Fresh**
+Both timers reset when you leave a game.
+
+- **Spawn Bubble Plays Once In Demos**
+A demo no longer replays the spawn-in bubble when a ship gets a new object number.
+
+- **Bright Ships And Missiles In Demos**
+Ships and missiles are drawn bright in single player and demos, as in Bright Ships net games.
 
 - **Steady Frame Rate in 1.1**
 The 1.1 build no longer writes a log line every frame in net games, so FPS holds steady.

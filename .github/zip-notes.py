@@ -44,10 +44,11 @@ def new_titles(prev, cur):
 
 game, zip_url, models_url = sys.argv[1:4]
 name = '%sx-SLikeNet' % game
-zip_path = 'download/%sx-Redux-GL-SLikeNet1.2.zip' % game
+zip_path = 'download/%sx-SLikeNetBinaries.zip' % game
+old_path = 'download/%sx-Redux-GL-SLikeNet1.2.zip' % game  # name until 2027-01
 # Release points, newest first: this push, then each earlier game-zip commit
 head = git('rev-parse', 'HEAD').strip()
-points = ['HEAD'] + [z for z in git('log', '-n', '20', '--format=%H', '--', zip_path).split() if z != head]
+points = ['HEAD'] + [z for z in git('log', '-n', '20', '--format=%H', '--', zip_path, old_path).split() if z != head]
 releases = [new_titles(points[k + 1], points[k]) for k in range(len(points) - 1)]
 current = releases[0] if releases else []
 previous = next((r for r in releases[1:] if r), [])  # what the last release with updates sent
