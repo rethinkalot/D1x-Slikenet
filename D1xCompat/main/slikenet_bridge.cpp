@@ -73,6 +73,8 @@ static const unsigned char OFFLINE_MAGIC[16] = {0x00,0xFF,0xFF,0x00,0xFE,0xFE,0x
 // carry OFFLINE_MAGIC near the start. Everything else is a game packet (UPID 1-30).
 static bool is_game_datagram(const char *data, int len)
 {
+    if (len >= 1 && len <= 2 && (unsigned char)data[0] == 21) // UPID_TRACKER_VERIFY: the tracker's tiny reply is the game's
+        return true;
     if (len <= 2 || len > SLIKENET_MAX_PACKET || ((unsigned char)data[0] & 0x80))
         return false;
     for (int i = 1; i + (int)sizeof(OFFLINE_MAGIC) <= len && i <= 40; i++)
