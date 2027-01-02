@@ -1425,9 +1425,8 @@ char* weapon_id_to_name(int weapon_id) {
 	}
 }
 
-// The shield bubble is decoration. A shot only counts as a hit on the ship if it reaches the hull (the ship's own model): then, and only
-// then, there is a ripple and sparks, and they are put on the hull, not on the bubble. (The clang stays the hitbox's.) 1: hit the hull (*out is the place),
-// 0: it only touched the collision sphere, -1: no model to test with (as before: the collision point).
+// The shield bubble is decoration: sparks and ripple go on the ship itself, not on the bubble. 1: the shot reaches
+// the hull (*out is the place), 0: it only grazed the collision sphere, -1: no model to test with.
 extern int xmodel_ship_ray(int modelnum, vms_vector *pos, vms_matrix *orient, vms_vector *from, vms_vector *dir, fix len, vms_vector *out);
 static int ship_hull_hit(object *ship, object *weapon, vms_vector *cp, vms_vector *out)
 {
@@ -1517,12 +1516,16 @@ void collide_player_and_weapon( object * player, object * weapon, vms_vector *co
 
 	{
 		vms_vector hull_pt = *collision_point;
-		int hull = ship_hull_hit(player, weapon, collision_point, &hull_pt);
+		if (ship_hull_hit(player, weapon, collision_point, &hull_pt) == 0)
+		{ // a graze still sparks: on the ship, toward where it was hit, never out on the bubble
+			vms_vector out;
+			vm_vec_normalized_dir(&out, collision_point, &player->pos);
+			vm_vec_scale_add(&hull_pt, &player->pos, &out, fixmul(player->size, fl2f(0.65f)));
+		}
 		{ // the hitbox decides the hit and the clang as ever; the ripple and the sparks are for a shot that reaches the hull only
 		// Shield bubble ripple (with Only Show Confirmed Hit Sparks, another player's waits for
 		// their game to confirm the hit: shieldfx_confirmed_hit).
-		if (hull != 0)
-			shieldfx_player_hit(player, weapon, &hull_pt, damage);
+		shieldfx_player_hit(player, weapon, &hull_pt, damage);
 
 		if (player->id == Player_num)
 		{
@@ -1545,11 +1548,11 @@ void collide_player_and_weapon( object * player, object * weapon, vms_vector *co
 		}
 
 		// Send to other players that the local player got hit
-		if (hull != 0 && (Game_mode & GM_MULTI) && Netgame.RemoteHitSpark && player->id == Player_num)
+		if ((Game_mode & GM_MULTI) && Netgame.RemoteHitSpark && player->id == Player_num)
 			multi_send_create_explosion2(player->segnum, &hull_pt, i2f(10)/2, VCLIP_PLAYER_HIT);
 
 		// Show local hit if it won't be received from player
-		if (hull != 0 && (!(Game_mode & GM_MULTI) || !Netgame.RemoteHitSpark || player->id == Player_num))
+		if ((!(Game_mode & GM_MULTI) || !Netgame.RemoteHitSpark || player->id == Player_num))
 		{
 			Explosion_weapon = weapon->id; // the hit takes this weapon's colour (lighting.c)
 			object_create_explosion( player->segnum, &hull_pt, i2f(10)/2, VCLIP_PLAYER_HIT );

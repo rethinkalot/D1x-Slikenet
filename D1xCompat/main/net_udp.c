@@ -3799,7 +3799,7 @@ int net_udp_start_game(void)
 {
     int i;
     ubyte local_pig_md5[UPID_PIG_HASH_SIZE];
-    if (!net_udp_get_local_pig_md5(local_pig_md5) || !net_udp_pig_hash_is_approved(local_pig_md5))
+    if (!net_udp_get_local_pig_md5(local_pig_md5) || !net_udp_pig_check(local_pig_md5)) /* the host's own PIG is checked in every game */
     {
         nm_messagebox(TXT_ERROR, 1, TXT_OK,
             "Unsupported data files. Host attempt aborted.");
